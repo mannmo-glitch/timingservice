@@ -1,0 +1,376 @@
+import express, { type NextFunction, type Request, type Response } from "express";
+import cors from "cors";
+import bcrypt from "bcryptjs";
+import { z } from "zod";
+import { config } from "./config";
+import { prisma } from "./lib/prisma";
+import {
+  clearAuthCookie,
+  createToken,
+  requireAuth,
+  requireRole,
+  setAuthCookie,
+  type AuthedRequest
+} from "./lib/auth";
+import { nextCustomerNumber, nextOrderNumber, nextQuoteNumber } from "./lib/numbers";
+
+const app = express();
+
+app.use(cors({ origin: config.adminOrigin, credentials: true }));
+app.use(express.json({ limit: "2mb" }));
+
+const asyncRoute = (handler: (req: any, res: Response) => Promise<unknown>) =>
+  (req: Request, res: Response, next: NextFunction) => Promise.resolve(handler(req, res)).catch(next);
+
+const productInput = z.object({
+  sku: z.string().min(2),
+  brand: z.string().min(1),
+  model: z.string().min(1),
+  displayName: z.string().min(1),
+  referenceNumber: z.string().optional().nullable(),
+  category: z.string().min(1),
+  description: z.string().optional().nullable(),
+  movement: z.string().optional().nullable(),
+  caseMaterial: z.string().optional().nullable(),
+  strapMaterial: z.string().optional().nullable(),
+  diameterMm: z.number().optional().nullable(),
+  condition: z.string().default("NEW"),
+  retailPriceCents: z.number().int().nonnegative(),
+  costPriceCents: z.number().int().nonnegative().optional().nullable(),
+  status: z.enum(["DRAFT", "ACTIVE", "ARCHIVED"]).default("ACTIVE"),
+  featured: z.boolean().default(false),
+  websiteVisible: z.boolean().default(false),
+  coverImage: z.string().optional().nullable()
+});
+
+const customerInput = z.object({
+  type: z.enum(["INDIVIDUAL", "COMPANY"]).default("INDIVIDUAL"),
+  name: z.string().min(1),
+  companyName: z.string().optional().nullable(),
+  email: z.string().email().optional().or(z.literal("")).nullable(),
+  phone: z.string().optional().nullable(),
+  whatsapp: z.string().optional().nullable(),
+  preferredContact: z.string().default("WHATSAPP"),
+  language: z.string().default("zh-CN"),
+  notes: z.string().optional().nullable()
+});
+
+app.get("/api/health", (_req, res) => {
+  res.json({ status: "ok", service: "Timing Service Admin API" });
+});
+
+app.post("/api/auth/login", asyncRoute(async (req, res) => {
+  const input = z.object({ email: z.string().email(), password: z.string().min(6) }).parse(req.body);
+  const user = await prisma.user.findUnique({ where: { email: input.email.toLowerCase() } });
+  if (!user || !user.active || !(await bcrypt.compare(input.password, user.passwordHash))) {
+    return res.status(401).json({ error: "电邮或密码不正确" });
+  }
+  const token = createToken({ sub: user.id, role: user.role, email: user.email });
+  setAuthCookie(res, token);
+  await prisma.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } });
+  return res.json({ user: { id: user.id, name: user.name, email: user.email, role: user.role } });
+}));
+
+app.post("/api/auth/logout", (_req, res) => {
+  clearAuthCookie(res);
+  res.json({ ok: true });
+});
+
+app.get("/api/auth/me", requireAuth, asyncRoute(async (req: AuthedRequest, res) => {
+  const user = await prisma.user.findUnique({ where: { id: req.user!.sub } });
+  res.json({ user: user && { id: user.id, name: user.name, email: user.email, role: user.role } });
+}));
+
+app.get("/api/dashboard", requireAuth, asyncRoute(async (_req, res) => {
+  const [products, customers, stock, quotes, orders, lowStockProducts, recentOrders] = await Promise.all([
+    prisma.product.count({ where: { status: "ACTIVE" } }),
+    prisma.customer.count(),
+    prisma.inventoryUnit.count({ where: { status: "IN_STOCK" } }),
+    prisma.quote.count({ where: { status: { in: ["DRAFT", "SENT"] } } }),
+    prisma.order.count({ where: { status: { in: ["DRAFT", "CONFIRMED"] } } }),
+    prisma.product.findMany({
+      where: { status: "ACTIVE" },
+      include: { inventoryUnits: { where: { status: "IN_STOCK" } } },
+      take: 8
+    }),
+    prisma.order.findMany({ include: { customer: true }, orderBy: { createdAt: "desc" }, take: 5 })
+  ]);
+  res.json({
+    metrics: { products, customers, stock, quotes, orders },
+    lowStock: lowStockProducts.filter((product) => product.inventoryUnits.length <= 1).map((product) => ({
+      id: product.id, sku: product.sku, name: product.displayName, count: product.inventoryUnits.length
+    })),
+    recentOrders
+  });
+}));
+
+app.get("/api/products", requireAuth, asyncRoute(async (req, res) => {
+  const search = typeof req.query.search === "string" ? req.query.search : "";
+  const products = await prisma.product.findMany({
+    where: search ? {
+      OR: [
+        { sku: { contains: search } },
+        { brand: { contains: search } },
+        { displayName: { contains: search } },
+        { referenceNumber: { contains: search } }
+      ]
+    } : undefined,
+    include: { inventoryUnits: true },
+    orderBy: { updatedAt: "desc" }
+  });
+  res.json({ products });
+}));
+
+app.post("/api/products", requireAuth, requireRole("ADMIN", "INVENTORY"), asyncRoute(async (req: AuthedRequest, res) => {
+  const product = await prisma.product.create({ data: productInput.parse(req.body) });
+  await prisma.auditLog.create({ data: { userId: req.user!.sub, action: "CREATE", entityType: "Product", entityId: product.id } });
+  res.status(201).json({ product });
+}));
+
+app.patch("/api/products/:id", requireAuth, requireRole("ADMIN", "INVENTORY", "EDITOR"), asyncRoute(async (req: AuthedRequest, res) => {
+  const product = await prisma.product.update({ where: { id: String(req.params.id) }, data: productInput.partial().parse(req.body) });
+  await prisma.auditLog.create({ data: { userId: req.user!.sub, action: "UPDATE", entityType: "Product", entityId: product.id } });
+  res.json({ product });
+}));
+
+app.get("/api/customers", requireAuth, asyncRoute(async (_req, res) => {
+  const customers = await prisma.customer.findMany({
+    include: { _count: { select: { quotes: true, orders: true } } },
+    orderBy: { updatedAt: "desc" }
+  });
+  res.json({ customers });
+}));
+
+app.post("/api/customers", requireAuth, requireRole("ADMIN", "SALES"), asyncRoute(async (req: AuthedRequest, res) => {
+  const customer = await prisma.customer.create({
+    data: { ...customerInput.parse(req.body), customerNumber: await nextCustomerNumber() }
+  });
+  await prisma.auditLog.create({ data: { userId: req.user!.sub, action: "CREATE", entityType: "Customer", entityId: customer.id } });
+  res.status(201).json({ customer });
+}));
+
+app.get("/api/users", requireAuth, requireRole("ADMIN"), asyncRoute(async (_req, res) => {
+  const users = await prisma.user.findMany({
+    select: { id: true, name: true, email: true, role: true, active: true, lastLoginAt: true, createdAt: true },
+    orderBy: { createdAt: "asc" }
+  });
+  res.json({ users });
+}));
+
+app.post("/api/users", requireAuth, requireRole("ADMIN"), asyncRoute(async (req: AuthedRequest, res) => {
+  const input = z.object({
+    name: z.string().min(1),
+    email: z.string().email(),
+    password: z.string().min(8),
+    role: z.enum(["ADMIN", "SALES", "INVENTORY", "EDITOR"])
+  }).parse(req.body);
+  const user = await prisma.user.create({
+    data: { name: input.name, email: input.email.toLowerCase(), passwordHash: await bcrypt.hash(input.password, 12), role: input.role }
+  });
+  await prisma.auditLog.create({ data: { userId: req.user!.sub, action: "CREATE", entityType: "User", entityId: user.id } });
+  res.status(201).json({ user: { id: user.id, name: user.name, email: user.email, role: user.role, active: user.active } });
+}));
+
+app.patch("/api/users/:id", requireAuth, requireRole("ADMIN"), asyncRoute(async (req: AuthedRequest, res) => {
+  const input = z.object({
+    name: z.string().min(1).optional(),
+    role: z.enum(["ADMIN", "SALES", "INVENTORY", "EDITOR"]).optional(),
+    active: z.boolean().optional()
+  }).parse(req.body);
+  const user = await prisma.user.update({ where: { id: String(req.params.id) }, data: input });
+  await prisma.auditLog.create({ data: { userId: req.user!.sub, action: "UPDATE", entityType: "User", entityId: user.id } });
+  res.json({ user: { id: user.id, name: user.name, email: user.email, role: user.role, active: user.active } });
+}));
+
+app.get("/api/inventory", requireAuth, asyncRoute(async (_req, res) => {
+  const [units, locations] = await Promise.all([
+    prisma.inventoryUnit.findMany({ include: { product: true, location: true }, orderBy: { updatedAt: "desc" } }),
+    prisma.inventoryLocation.findMany({ where: { active: true }, orderBy: { name: "asc" } })
+  ]);
+  res.json({ units, locations });
+}));
+
+app.post("/api/inventory", requireAuth, requireRole("ADMIN", "INVENTORY"), asyncRoute(async (req: AuthedRequest, res) => {
+  const input = z.object({
+    productId: z.string(),
+    serialNumber: z.string().optional().nullable(),
+    locationId: z.string(),
+    acquisitionCostCents: z.number().int().nonnegative().optional().nullable(),
+    sellingPriceCents: z.number().int().nonnegative().optional().nullable()
+  }).parse(req.body);
+  const unit = await prisma.$transaction(async (tx) => {
+    const created = await tx.inventoryUnit.create({ data: input });
+    await tx.stockMovement.create({
+      data: { inventoryUnitId: created.id, type: "RECEIVED", toLocationId: input.locationId, userId: req.user!.sub, note: "新增库存" }
+    });
+    return created;
+  });
+  res.status(201).json({ unit });
+}));
+
+app.patch("/api/inventory/:id/status", requireAuth, requireRole("ADMIN", "INVENTORY", "SALES"), asyncRoute(async (req: AuthedRequest, res) => {
+  const input = z.object({
+    status: z.enum(["IN_STOCK", "RESERVED", "SOLD", "SERVICE", "TRANSFER"]),
+    locationId: z.string().optional(),
+    note: z.string().optional()
+  }).parse(req.body);
+  const current = await prisma.inventoryUnit.findUniqueOrThrow({ where: { id: String(req.params.id) } });
+  const movementType = input.status === "RESERVED" ? "RESERVED" : input.status === "SOLD" ? "SOLD" : input.status === "SERVICE" ? "SERVICE_OUT" : "ADJUSTED";
+  const unit = await prisma.$transaction(async (tx) => {
+    const updated = await tx.inventoryUnit.update({
+      where: { id: current.id },
+      data: { status: input.status, locationId: input.locationId || current.locationId }
+    });
+    await tx.stockMovement.create({
+      data: {
+        inventoryUnitId: current.id,
+        type: movementType,
+        fromLocationId: current.locationId,
+        toLocationId: input.locationId,
+        userId: req.user!.sub,
+        note: input.note
+      }
+    });
+    return updated;
+  });
+  res.json({ unit });
+}));
+
+app.get("/api/quotes", requireAuth, asyncRoute(async (_req, res) => {
+  const quotes = await prisma.quote.findMany({
+    include: { customer: true, owner: { select: { name: true } }, items: true },
+    orderBy: { createdAt: "desc" }
+  });
+  res.json({ quotes });
+}));
+
+app.post("/api/quotes", requireAuth, requireRole("ADMIN", "SALES"), asyncRoute(async (req: AuthedRequest, res) => {
+  const input = z.object({
+    customerId: z.string(),
+    validUntil: z.string().optional().nullable(),
+    discountCents: z.number().int().nonnegative().default(0),
+    notes: z.string().optional().nullable(),
+    items: z.array(z.object({
+      productId: z.string().optional().nullable(),
+      inventoryUnitId: z.string().optional().nullable(),
+      description: z.string(),
+      quantity: z.number().int().positive().default(1),
+      unitPriceCents: z.number().int().nonnegative(),
+      discountCents: z.number().int().nonnegative().default(0)
+    })).min(1)
+  }).parse(req.body);
+  const items = input.items.map((item) => ({ ...item, lineTotalCents: item.quantity * item.unitPriceCents - item.discountCents }));
+  const subtotalCents = items.reduce((sum, item) => sum + item.quantity * item.unitPriceCents, 0);
+  const totalCents = items.reduce((sum, item) => sum + item.lineTotalCents, 0) - input.discountCents;
+  const quote = await prisma.quote.create({
+    data: {
+      quoteNumber: await nextQuoteNumber(),
+      customerId: input.customerId,
+      ownerUserId: req.user!.sub,
+      validUntil: input.validUntil ? new Date(input.validUntil) : null,
+      discountCents: input.discountCents,
+      subtotalCents,
+      totalCents,
+      notes: input.notes,
+      items: { create: items }
+    },
+    include: { items: true, customer: true }
+  });
+  res.status(201).json({ quote });
+}));
+
+app.post("/api/quotes/:id/convert", requireAuth, requireRole("ADMIN", "SALES"), asyncRoute(async (req: AuthedRequest, res) => {
+  const quote = await prisma.quote.findUniqueOrThrow({ where: { id: String(req.params.id) }, include: { items: true } });
+  const order = await prisma.order.create({
+    data: {
+      orderNumber: await nextOrderNumber(),
+      customerId: quote.customerId,
+      ownerUserId: req.user!.sub,
+      quoteId: quote.id,
+      subtotalCents: quote.subtotalCents,
+      discountCents: quote.discountCents,
+      totalCents: quote.totalCents,
+      balanceCents: quote.totalCents,
+      items: {
+        create: quote.items.map((item) => ({
+          productId: item.productId,
+          inventoryUnitId: item.inventoryUnitId,
+          description: item.description,
+          quantity: item.quantity,
+          unitPriceCents: item.unitPriceCents,
+          discountCents: item.discountCents,
+          lineTotalCents: item.lineTotalCents
+        }))
+      }
+    },
+    include: { items: true, customer: true }
+  });
+  await prisma.quote.update({ where: { id: quote.id }, data: { status: "ACCEPTED" } });
+  res.status(201).json({ order });
+}));
+
+app.get("/api/orders", requireAuth, asyncRoute(async (_req, res) => {
+  const orders = await prisma.order.findMany({
+    include: { customer: true, owner: { select: { name: true } }, items: true },
+    orderBy: { createdAt: "desc" }
+  });
+  res.json({ orders });
+}));
+
+app.get("/api/pages", requireAuth, asyncRoute(async (_req, res) => {
+  const pages = await prisma.page.findMany({ include: { sections: { orderBy: { sortOrder: "asc" } } }, orderBy: { updatedAt: "desc" } });
+  res.json({ pages });
+}));
+
+app.patch("/api/pages/:id", requireAuth, requireRole("ADMIN", "EDITOR"), asyncRoute(async (req: AuthedRequest, res) => {
+  const input = z.object({
+    title: z.string().min(1).optional(),
+    status: z.enum(["DRAFT", "PUBLISHED", "ARCHIVED"]).optional(),
+    seoTitle: z.string().optional().nullable(),
+    seoDescription: z.string().optional().nullable(),
+    sections: z.array(z.object({
+      type: z.string(),
+      heading: z.string().optional().nullable(),
+      body: z.string().optional().nullable(),
+      imageUrl: z.string().optional().nullable(),
+      ctaLabel: z.string().optional().nullable(),
+      ctaUrl: z.string().optional().nullable(),
+      sortOrder: z.number().int(),
+      settings: z.any().optional().nullable()
+    })).optional()
+  }).parse(req.body);
+  const { sections, ...pageData } = input;
+  const page = await prisma.page.update({
+    where: { id: String(req.params.id) },
+    data: {
+      ...pageData,
+      updatedById: req.user!.sub,
+      publishedAt: input.status === "PUBLISHED" ? new Date() : undefined,
+      sections: sections ? { deleteMany: {}, create: sections } : undefined
+    },
+    include: { sections: { orderBy: { sortOrder: "asc" } } }
+  });
+  res.json({ page });
+}));
+
+app.get("/api/public/pages/:slug", asyncRoute(async (req, res) => {
+  const page = await prisma.page.findFirst({
+    where: { slug: String(req.params.slug), status: "PUBLISHED" },
+    include: { sections: { orderBy: { sortOrder: "asc" } } }
+  });
+  if (!page) return res.status(404).json({ error: "页面不存在" });
+  res.json({ page });
+}));
+
+app.use((error: unknown, _req: Request, res: Response, _next: NextFunction) => {
+  console.error(error);
+  if (error instanceof z.ZodError) {
+    return res.status(400).json({ error: "输入资料不完整", details: error.issues });
+  }
+  const message = error instanceof Error ? error.message : "服务器错误";
+  res.status(500).json({ error: message });
+});
+
+app.listen(config.port, () => {
+  console.log(`Timing Service Admin API running at http://localhost:${config.port}`);
+});

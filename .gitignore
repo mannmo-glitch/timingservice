@@ -12,6 +12,18 @@ website/dist/
 # Local visual QA captures
 website/qa-*.png
 
+# Backend local data and secrets
+server/.env
+server/dev.db
+server/dev.db-journal
+server/generated/
+server/node_modules/
+
+# Admin dependencies and generated output
+admin/node_modules/
+admin/dist/
+admin/qa-*.png
+
 # Logs
 *.log
 npm-debug.log*

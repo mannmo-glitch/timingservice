@@ -1,0 +1,486 @@
+import { useEffect, useMemo, useState } from "react";
+import {
+  Boxes, ChevronRight, CircleDollarSign, FilePenLine, FileText, Gauge, LogOut,
+  Menu, PackageSearch, Plus, RefreshCw, Search, ShieldCheck, ShoppingBag,
+  Sparkles, UserRound, UsersRound, Warehouse, X
+} from "lucide-react";
+
+const nav = [
+  { key: "dashboard", label: "经营概览", icon: Gauge },
+  { key: "products", label: "产品资料库", icon: PackageSearch },
+  { key: "customers", label: "客户资料库", icon: UsersRound },
+  { key: "users", label: "用户管理", icon: ShieldCheck },
+  { key: "quotes", label: "报价管理", icon: FileText },
+  { key: "orders", label: "订单管理", icon: ShoppingBag },
+  { key: "inventory", label: "库存管理", icon: Warehouse },
+  { key: "pages", label: "网站内容", icon: FilePenLine }
+];
+
+const pageMeta = {
+  dashboard: ["经营概览", "掌握今日销售、库存与客户动态"],
+  products: ["产品资料库", "管理腕表资料、价格及网站展示状态"],
+  customers: ["客户资料库", "保存联系资料、偏好及交易关系"],
+  users: ["用户管理", "设置员工账号、角色与访问权限"],
+  quotes: ["报价管理", "建立专业报价并转换为正式订单"],
+  orders: ["订单管理", "跟进付款、交付及订单状态"],
+  inventory: ["库存管理", "追踪每一枚腕表的序号、位置与状态"],
+  pages: ["网站内容", "编辑网站页面、SEO 与发布状态"]
+};
+
+const statusText = {
+  ACTIVE: "启用", DRAFT: "草稿", ARCHIVED: "已归档", IN_STOCK: "现货",
+  RESERVED: "已预留", SOLD: "已售出", SERVICE: "维修中", TRANSFER: "调拨中",
+  SENT: "已发送", ACCEPTED: "已接受", EXPIRED: "已过期", CANCELLED: "已取消",
+  CONFIRMED: "已确认", COMPLETED: "已完成", UNPAID: "未付款", PARTIAL: "部分付款",
+  PAID: "已付款", UNFULFILLED: "待安排", DELIVERED: "已交付",
+  PUBLISHED: "已发布", ADMIN: "管理员", SALES: "销售顾问",
+  INVENTORY: "库存管理", EDITOR: "内容编辑"
+};
+
+const money = (cents = 0) => new Intl.NumberFormat("zh-CN", {
+  style: "currency", currency: "HKD", maximumFractionDigits: 0
+}).format(cents / 100);
+
+const date = (value) => value ? new Intl.DateTimeFormat("zh-CN", {
+  year: "numeric", month: "short", day: "numeric"
+}).format(new Date(value)) : "—";
+
+async function api(path, options = {}) {
+  const response = await fetch(path, {
+    credentials: "include",
+    headers: { "Content-Type": "application/json", ...(options.headers || {}) },
+    ...options
+  });
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(payload.error || "操作失败");
+  return payload;
+}
+
+function useRoute() {
+  const read = () => location.hash.replace(/^#\/?/, "") || "dashboard";
+  const [route, setRoute] = useState(read);
+  useEffect(() => {
+    const handler = () => setRoute(read());
+    addEventListener("hashchange", handler);
+    return () => removeEventListener("hashchange", handler);
+  }, []);
+  return route;
+}
+
+function Login({ onLogin }) {
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  async function submit(event) {
+    event.preventDefault();
+    setBusy(true);
+    setError("");
+    const form = new FormData(event.currentTarget);
+    try {
+      const result = await api("/api/auth/login", {
+        method: "POST",
+        body: JSON.stringify({ email: form.get("email"), password: form.get("password") })
+      });
+      onLogin(result.user);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <main className="login-page">
+      <section className="login-brand">
+        <img src="/timing-logo.jpg" alt="天时钟表珠宝" />
+        <p className="eyebrow">TIMING SERVICE · HONG KONG</p>
+        <h1>时间之外，<br />生意之内。</h1>
+        <p>统一管理产品、客户、报价、订单、库存与网站内容。</p>
+      </section>
+      <section className="login-panel">
+        <div className="login-card">
+          <span className="icon-box"><ShieldCheck size={22} /></span>
+          <p className="eyebrow">SECURE ADMIN</p>
+          <h2>登录管理后台</h2>
+          <p className="muted">请输入已授权的员工账号。</p>
+          <form onSubmit={submit}>
+            <label>电邮地址<input name="email" type="email" defaultValue="admin@timingservice.hk" required /></label>
+            <label>密码<input name="password" type="password" defaultValue="TimingAdmin!2026" required /></label>
+            {error && <p className="form-error">{error}</p>}
+            <button className="primary full" disabled={busy}>{busy ? "正在登录…" : "进入后台"}<ChevronRight size={16} /></button>
+          </form>
+          <p className="secure-note">本地开发账号 · 正式上线前会强制更换密码</p>
+        </div>
+      </section>
+    </main>
+  );
+}
+
+function Modal({ title, children, onClose, wide = false }) {
+  return (
+    <div className="modal-backdrop" role="presentation" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <section className={`modal ${wide ? "modal-wide" : ""}`} role="dialog" aria-modal="true" aria-label={title}>
+        <header><div><p className="eyebrow">TIMING ADMIN</p><h2>{title}</h2></div><button className="icon-button" onClick={onClose}><X /></button></header>
+        {children}
+      </section>
+    </div>
+  );
+}
+
+function Badge({ value }) {
+  return <span className={`badge badge-${String(value).toLowerCase()}`}>{statusText[value] || value}</span>;
+}
+
+function Empty({ text }) {
+  return <div className="empty"><Boxes size={28} /><p>{text}</p></div>;
+}
+
+function Dashboard({ data }) {
+  if (!data) return <Loading />;
+  const cards = [
+    ["在售产品", data.metrics.products, PackageSearch],
+    ["客户总数", data.metrics.customers, UsersRound],
+    ["现货库存", data.metrics.stock, Warehouse],
+    ["进行中报价", data.metrics.quotes, FileText],
+    ["处理中订单", data.metrics.orders, ShoppingBag]
+  ];
+  return (
+    <>
+      <div className="metric-grid">
+        {cards.map(([label, value, Icon], index) => (
+          <article className="metric-card" key={label}>
+            <div><span className="metric-index">0{index + 1}</span><Icon size={19} /></div>
+            <strong>{value}</strong><p>{label}</p>
+          </article>
+        ))}
+      </div>
+      <div className="dashboard-grid">
+        <section className="panel">
+          <PanelHead eyebrow="RECENT ORDERS" title="最近订单" />
+          {data.recentOrders.length ? (
+            <div className="compact-list">
+              {data.recentOrders.map((order) => (
+                <div key={order.id}>
+                  <span className="list-icon"><ShoppingBag size={17} /></span>
+                  <div><strong>{order.orderNumber}</strong><p>{order.customer.name}</p></div>
+                  <div className="align-right"><strong>{money(order.totalCents)}</strong><Badge value={order.status} /></div>
+                </div>
+              ))}
+            </div>
+          ) : <Empty text="暂时没有订单" />}
+        </section>
+        <section className="panel">
+          <PanelHead eyebrow="STOCK ATTENTION" title="库存提示" />
+          <div className="compact-list">
+            {data.lowStock.map((item) => (
+              <div key={item.id}>
+                <span className="list-icon gold"><Warehouse size={17} /></span>
+                <div><strong>{item.name}</strong><p>{item.sku}</p></div>
+                <span className="stock-count">{item.count} 件</span>
+              </div>
+            ))}
+          </div>
+        </section>
+      </div>
+    </>
+  );
+}
+
+function PanelHead({ eyebrow, title, action }) {
+  return <header className="panel-head"><div><p className="eyebrow">{eyebrow}</p><h2>{title}</h2></div>{action}</header>;
+}
+
+function Loading() {
+  return <div className="loading"><RefreshCw className="spin" /><span>正在读取资料…</span></div>;
+}
+
+function Products({ data, openCreate }) {
+  return <section className="panel">
+    <PanelHead eyebrow="PRODUCT DATABASE" title={`${data?.length || 0} 款腕表`} action={<button className="primary" onClick={openCreate}><Plus size={16} />新增产品</button>} />
+    {!data ? <Loading /> : <div className="table-wrap"><table>
+      <thead><tr><th>产品</th><th>品牌／型号</th><th>参考编号</th><th>售价</th><th>库存</th><th>网站</th><th>状态</th></tr></thead>
+      <tbody>{data.map((product) => <tr key={product.id}>
+        <td><div className="product-cell">{product.coverImage ? <img src={product.coverImage} alt="" /> : <span />}<div><strong>{product.displayName}</strong><small>{product.sku}</small></div></div></td>
+        <td>{product.brand}<small>{product.model}</small></td><td>{product.referenceNumber || "—"}</td>
+        <td className="money">{money(product.retailPriceCents)}</td><td>{product.inventoryUnits.filter((u) => u.status === "IN_STOCK").length}</td>
+        <td>{product.websiteVisible ? "显示" : "隐藏"}</td><td><Badge value={product.status} /></td>
+      </tr>)}</tbody>
+    </table></div>}
+  </section>;
+}
+
+function Customers({ data, openCreate }) {
+  return <section className="panel">
+    <PanelHead eyebrow="CUSTOMER DATABASE" title={`${data?.length || 0} 位客户`} action={<button className="primary" onClick={openCreate}><Plus size={16} />新增客户</button>} />
+    {!data ? <Loading /> : <div className="table-wrap"><table>
+      <thead><tr><th>客户</th><th>联络方式</th><th>偏好渠道</th><th>报价</th><th>订单</th><th>最近更新</th></tr></thead>
+      <tbody>{data.map((customer) => <tr key={customer.id}>
+        <td><strong>{customer.name}</strong><small>{customer.customerNumber}{customer.companyName ? ` · ${customer.companyName}` : ""}</small></td>
+        <td>{customer.phone || customer.email || "—"}<small>{customer.email}</small></td><td>{customer.preferredContact}</td>
+        <td>{customer._count.quotes}</td><td>{customer._count.orders}</td><td>{date(customer.updatedAt)}</td>
+      </tr>)}</tbody>
+    </table></div>}
+  </section>;
+}
+
+function Users({ data, openCreate, onToggle }) {
+  return <section className="panel">
+    <PanelHead eyebrow="ACCESS CONTROL" title={`${data?.length || 0} 个员工账号`} action={<button className="primary" onClick={openCreate}><Plus size={16} />新增用户</button>} />
+    {!data ? <Loading /> : <div className="table-wrap"><table>
+      <thead><tr><th>用户</th><th>角色</th><th>状态</th><th>最后登录</th><th>操作</th></tr></thead>
+      <tbody>{data.map((user) => <tr key={user.id}>
+        <td><strong>{user.name}</strong><small>{user.email}</small></td><td><Badge value={user.role} /></td>
+        <td><span className={`live-dot ${user.active ? "" : "off"}`} />{user.active ? "启用" : "停用"}</td>
+        <td>{date(user.lastLoginAt)}</td><td><button className="text-button" onClick={() => onToggle(user)}>{user.active ? "停用账号" : "重新启用"}</button></td>
+      </tr>)}</tbody>
+    </table></div>}
+  </section>;
+}
+
+function Quotes({ data, openCreate, convert }) {
+  return <section className="panel">
+    <PanelHead eyebrow="QUOTATIONS" title={`${data?.length || 0} 份报价`} action={<button className="primary" onClick={openCreate}><Plus size={16} />建立报价</button>} />
+    {!data ? <Loading /> : <div className="table-wrap"><table>
+      <thead><tr><th>报价编号</th><th>客户</th><th>项目</th><th>金额</th><th>有效期</th><th>状态</th><th>操作</th></tr></thead>
+      <tbody>{data.map((quote) => <tr key={quote.id}>
+        <td><strong>{quote.quoteNumber}</strong><small>{quote.owner.name}</small></td><td>{quote.customer.name}</td>
+        <td>{quote.items.length}</td><td className="money">{money(quote.totalCents)}</td><td>{date(quote.validUntil)}</td>
+        <td><Badge value={quote.status} /></td><td>{quote.status !== "ACCEPTED" && <button className="text-button" onClick={() => convert(quote)}>转为订单</button>}</td>
+      </tr>)}</tbody>
+    </table></div>}
+  </section>;
+}
+
+function Orders({ data }) {
+  return <section className="panel">
+    <PanelHead eyebrow="SALES ORDERS" title={`${data?.length || 0} 张订单`} />
+    {!data ? <Loading /> : data.length ? <div className="table-wrap"><table>
+      <thead><tr><th>订单编号</th><th>客户</th><th>金额</th><th>付款</th><th>交付</th><th>状态</th><th>日期</th></tr></thead>
+      <tbody>{data.map((order) => <tr key={order.id}>
+        <td><strong>{order.orderNumber}</strong><small>{order.owner.name}</small></td><td>{order.customer.name}</td>
+        <td className="money">{money(order.totalCents)}</td><td><Badge value={order.paymentStatus} /></td>
+        <td>{statusText[order.fulfillmentStatus] || order.fulfillmentStatus}</td><td><Badge value={order.status} /></td><td>{date(order.createdAt)}</td>
+      </tr>)}</tbody>
+    </table></div> : <Empty text="报价获接受后，可转换成正式订单" />}
+  </section>;
+}
+
+function Inventory({ data, openCreate, changeStatus }) {
+  return <section className="panel">
+    <PanelHead eyebrow="SERIALIZED INVENTORY" title={`${data?.units?.length || 0} 件实物库存`} action={<button className="primary" onClick={openCreate}><Plus size={16} />收货入库</button>} />
+    {!data ? <Loading /> : <div className="table-wrap"><table>
+      <thead><tr><th>腕表</th><th>序号</th><th>存放位置</th><th>成本</th><th>状态</th><th>快速操作</th></tr></thead>
+      <tbody>{data.units.map((unit) => <tr key={unit.id}>
+        <td><strong>{unit.product.displayName}</strong><small>{unit.product.sku}</small></td><td>{unit.serialNumber || "未记录"}</td>
+        <td>{unit.location.name}</td><td className="money">{money(unit.acquisitionCostCents)}</td><td><Badge value={unit.status} /></td>
+        <td className="action-row">{unit.status === "IN_STOCK" && <><button className="text-button" onClick={() => changeStatus(unit, "RESERVED")}>预留</button><button className="text-button" onClick={() => changeStatus(unit, "SOLD")}>售出</button></>}</td>
+      </tr>)}</tbody>
+    </table></div>}
+  </section>;
+}
+
+function Pages({ data, openEdit }) {
+  return <div className="content-grid">
+    {data?.map((page) => <article className="page-card" key={page.id}>
+      <div className="page-preview"><Sparkles size={22} /><span>/{page.slug}</span></div>
+      <div className="page-card-body"><Badge value={page.status} /><h2>{page.title}</h2><p>{page.seoDescription || "尚未填写 SEO 描述"}</p>
+        <div><span>{page.sections.length} 个内容区块</span><span>更新于 {date(page.updatedAt)}</span></div>
+        <button className="secondary full" onClick={() => openEdit(page)}><FilePenLine size={16} />编辑页面</button>
+      </div>
+    </article>)}
+  </div>;
+}
+
+function FormActions({ onClose, busy, label = "保存资料" }) {
+  return <div className="form-actions"><button type="button" className="secondary" onClick={onClose}>取消</button><button className="primary" disabled={busy}>{busy ? "正在保存…" : label}</button></div>;
+}
+
+function CreateForm({ type, context, onClose, onSaved }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const titles = { product: "新增产品", customer: "新增客户", user: "新增用户", inventory: "收货入库", quote: "建立报价" };
+
+  async function submit(event) {
+    event.preventDefault();
+    setBusy(true); setError("");
+    const f = new FormData(event.currentTarget);
+    try {
+      if (type === "product") await api("/api/products", { method: "POST", body: JSON.stringify({
+        sku: f.get("sku"), brand: f.get("brand"), model: f.get("model"), displayName: f.get("displayName"),
+        referenceNumber: f.get("referenceNumber"), category: f.get("category"),
+        retailPriceCents: Math.round(Number(f.get("price")) * 100), costPriceCents: Math.round(Number(f.get("cost")) * 100),
+        featured: f.get("featured") === "on", websiteVisible: f.get("websiteVisible") === "on"
+      }) });
+      if (type === "customer") await api("/api/customers", { method: "POST", body: JSON.stringify({
+        type: f.get("customerType"), name: f.get("name"), companyName: f.get("companyName"),
+        email: f.get("email"), phone: f.get("phone"), whatsapp: f.get("whatsapp"),
+        preferredContact: f.get("preferredContact"), notes: f.get("notes")
+      }) });
+      if (type === "user") await api("/api/users", { method: "POST", body: JSON.stringify({
+        name: f.get("name"), email: f.get("email"), password: f.get("password"), role: f.get("role")
+      }) });
+      if (type === "inventory") await api("/api/inventory", { method: "POST", body: JSON.stringify({
+        productId: f.get("productId"), serialNumber: f.get("serialNumber"), locationId: f.get("locationId"),
+        acquisitionCostCents: Math.round(Number(f.get("cost")) * 100), sellingPriceCents: Math.round(Number(f.get("price")) * 100)
+      }) });
+      if (type === "quote") {
+        const product = context.products.find((item) => item.id === f.get("productId"));
+        await api("/api/quotes", { method: "POST", body: JSON.stringify({
+          customerId: f.get("customerId"), validUntil: f.get("validUntil"), notes: f.get("notes"),
+          discountCents: Math.round(Number(f.get("discount") || 0) * 100),
+          items: [{ productId: product.id, description: `${product.brand} ${product.model}`, quantity: 1, unitPriceCents: Math.round(Number(f.get("price")) * 100), discountCents: 0 }]
+        }) });
+      }
+      onSaved();
+    } catch (err) { setError(err.message); } finally { setBusy(false); }
+  }
+
+  return <Modal title={titles[type]} onClose={onClose} wide={type === "product"}>
+    <form className="modal-form" onSubmit={submit}>
+      {type === "product" && <>
+        <div className="form-grid"><label>SKU<input name="sku" required placeholder="TS-NEW-005" /></label><label>品牌<input name="brand" required placeholder="Rolex" /></label>
+          <label>型号<input name="model" required placeholder="Submariner" /></label><label>显示名称<input name="displayName" required placeholder="Ocean Black" /></label>
+          <label>参考编号<input name="referenceNumber" placeholder="126610LN" /></label><label>分类<input name="category" required placeholder="潜水腕表" /></label>
+          <label>售价（HKD）<input name="price" type="number" min="0" required /></label><label>成本（HKD）<input name="cost" type="number" min="0" required /></label></div>
+        <div className="check-row"><label><input type="checkbox" name="featured" />精选产品</label><label><input type="checkbox" name="websiteVisible" />在网站显示</label></div>
+      </>}
+      {type === "customer" && <><div className="form-grid"><label>客户类别<select name="customerType"><option value="INDIVIDUAL">个人</option><option value="COMPANY">公司</option></select></label>
+        <label>客户姓名<input name="name" required /></label><label>公司名称<input name="companyName" /></label><label>电邮<input name="email" type="email" /></label>
+        <label>电话<input name="phone" /></label><label>WhatsApp<input name="whatsapp" /></label><label>首选联络<select name="preferredContact"><option>WHATSAPP</option><option>PHONE</option><option>EMAIL</option></select></label></div>
+        <label>备注<textarea name="notes" rows="3" /></label></>}
+      {type === "user" && <div className="form-grid one"><label>姓名<input name="name" required /></label><label>电邮<input name="email" type="email" required /></label>
+        <label>初始密码<input name="password" type="password" minLength="8" required /></label><label>角色<select name="role"><option value="SALES">销售顾问</option><option value="INVENTORY">库存管理</option><option value="EDITOR">内容编辑</option><option value="ADMIN">管理员</option></select></label></div>}
+      {type === "inventory" && <div className="form-grid one"><label>产品<select name="productId">{context.products.map((p) => <option key={p.id} value={p.id}>{p.sku} · {p.displayName}</option>)}</select></label>
+        <label>腕表序号<input name="serialNumber" required /></label><label>存放位置<select name="locationId">{context.locations.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}</select></label>
+        <label>采购成本（HKD）<input name="cost" type="number" min="0" required /></label><label>建议售价（HKD）<input name="price" type="number" min="0" required /></label></div>}
+      {type === "quote" && <QuoteFields context={context} />}
+      {error && <p className="form-error">{error}</p>}<FormActions onClose={onClose} busy={busy} label={type === "quote" ? "建立报价" : "保存资料"} />
+    </form>
+  </Modal>;
+}
+
+function QuoteFields({ context }) {
+  const [productId, setProductId] = useState(context.products[0]?.id || "");
+  const product = context.products.find((item) => item.id === productId);
+  const valid = new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10);
+  return <><div className="form-grid one"><label>客户<select name="customerId">{context.customers.map((c) => <option key={c.id} value={c.id}>{c.customerNumber} · {c.name}</option>)}</select></label>
+    <label>腕表<select name="productId" value={productId} onChange={(e) => setProductId(e.target.value)}>{context.products.map((p) => <option key={p.id} value={p.id}>{p.sku} · {p.displayName}</option>)}</select></label>
+    <label>报价金额（HKD）<input name="price" type="number" min="0" defaultValue={(product?.retailPriceCents || 0) / 100} key={productId} required /></label>
+    <label>整单折扣（HKD）<input name="discount" type="number" min="0" defaultValue="0" /></label><label>有效期<input name="validUntil" type="date" defaultValue={valid} /></label></div>
+    <label>报价备注<textarea name="notes" rows="3" placeholder="付款安排、交付方式或其他条款" /></label></>;
+}
+
+function PageEditor({ page, onClose, onSaved }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  async function submit(event) {
+    event.preventDefault(); setBusy(true); setError("");
+    const f = new FormData(event.currentTarget);
+    try {
+      await api(`/api/pages/${page.id}`, { method: "PATCH", body: JSON.stringify({
+        title: f.get("title"), status: f.get("status"), seoTitle: f.get("seoTitle"), seoDescription: f.get("seoDescription"),
+        sections: page.sections.map((section, index) => ({
+          type: section.type, heading: f.get(`heading-${section.id}`), body: f.get(`body-${section.id}`),
+          imageUrl: section.imageUrl, ctaLabel: section.ctaLabel, ctaUrl: section.ctaUrl, sortOrder: index, settings: section.settings
+        }))
+      }) });
+      onSaved();
+    } catch (err) { setError(err.message); } finally { setBusy(false); }
+  }
+  return <Modal title={`编辑 ${page.title}`} onClose={onClose} wide><form className="modal-form" onSubmit={submit}>
+    <div className="form-grid"><label>页面名称<input name="title" defaultValue={page.title} required /></label><label>发布状态<select name="status" defaultValue={page.status}><option value="DRAFT">草稿</option><option value="PUBLISHED">已发布</option><option value="ARCHIVED">已归档</option></select></label>
+      <label>SEO 标题<input name="seoTitle" defaultValue={page.seoTitle || ""} /></label><label>SEO 描述<input name="seoDescription" defaultValue={page.seoDescription || ""} /></label></div>
+    <div className="section-editor"><p className="eyebrow">PAGE SECTIONS</p>{page.sections.map((section) => <fieldset key={section.id}><legend>{section.type}</legend>
+      <label>标题<input name={`heading-${section.id}`} defaultValue={section.heading || ""} /></label><label>内容<textarea name={`body-${section.id}`} rows="3" defaultValue={section.body || ""} /></label>
+    </fieldset>)}</div>{error && <p className="form-error">{error}</p>}<FormActions onClose={onClose} busy={busy} label="保存页面" /></form></Modal>;
+}
+
+export default function App() {
+  const route = useRoute();
+  const current = nav.some((item) => item.key === route) ? route : "dashboard";
+  const [user, setUser] = useState(undefined);
+  const [data, setData] = useState(null);
+  const [dataRoute, setDataRoute] = useState(null);
+  const [sidebar, setSidebar] = useState(false);
+  const [modal, setModal] = useState(null);
+  const [notice, setNotice] = useState("");
+  const [context, setContext] = useState({});
+
+  useEffect(() => { api("/api/auth/me").then((r) => setUser(r.user)).catch(() => setUser(null)); }, []);
+
+  async function load() {
+    if (!user) return;
+    setData(null);
+    setDataRoute(null);
+    try {
+      const endpoint = current === "dashboard" ? "/api/dashboard" : `/api/${current}`;
+      const result = await api(endpoint);
+      setData(result[current] ?? result);
+      setDataRoute(current);
+    } catch (err) { setNotice(err.message); }
+  }
+
+  useEffect(() => { load(); setSidebar(false); }, [current, user]);
+
+  async function open(type) {
+    const next = {};
+    if (["inventory", "quote"].includes(type)) next.products = (await api("/api/products")).products;
+    if (type === "inventory") next.locations = (await api("/api/inventory")).locations;
+    if (type === "quote") next.customers = (await api("/api/customers")).customers;
+    setContext(next); setModal(type);
+  }
+
+  async function toggleUser(account) {
+    await api(`/api/users/${account.id}`, { method: "PATCH", body: JSON.stringify({ active: !account.active }) });
+    setNotice(account.active ? "账号已停用" : "账号已启用"); load();
+  }
+
+  async function changeStatus(unit, status) {
+    await api(`/api/inventory/${unit.id}/status`, { method: "PATCH", body: JSON.stringify({ status, note: status === "SOLD" ? "后台快速标记售出" : "后台快速预留" }) });
+    setNotice(status === "SOLD" ? "库存已标记为售出" : "库存已预留"); load();
+  }
+
+  async function convert(quote) {
+    await api(`/api/quotes/${quote.id}/convert`, { method: "POST", body: "{}" });
+    setNotice(`${quote.quoteNumber} 已转换为订单`); load();
+  }
+
+  async function logout() {
+    await api("/api/auth/logout", { method: "POST" });
+    setUser(null);
+  }
+
+  const title = pageMeta[current];
+  const viewData = dataRoute === current ? data : null;
+  const content = useMemo(() => {
+    if (current === "dashboard") return <Dashboard data={viewData} />;
+    if (current === "products") return <Products data={viewData} openCreate={() => open("product")} />;
+    if (current === "customers") return <Customers data={viewData} openCreate={() => open("customer")} />;
+    if (current === "users") return <Users data={viewData} openCreate={() => open("user")} onToggle={toggleUser} />;
+    if (current === "quotes") return <Quotes data={viewData} openCreate={() => open("quote")} convert={convert} />;
+    if (current === "orders") return <Orders data={viewData} />;
+    if (current === "inventory") return <Inventory data={viewData} openCreate={() => open("inventory")} changeStatus={changeStatus} />;
+    if (current === "pages") return <Pages data={viewData} openEdit={(page) => setModal({ type: "page", page })} />;
+  }, [current, viewData]);
+
+  if (user === undefined) return <div className="boot"><RefreshCw className="spin" /></div>;
+  if (!user) return <Login onLogin={setUser} />;
+
+  return <div className="app-shell">
+    <aside className={sidebar ? "sidebar open" : "sidebar"}>
+      <div className="brand"><img src="/timing-logo.jpg" alt="" /><div><strong>TIMING</strong><span>管理后台</span></div><button className="mobile-close" onClick={() => setSidebar(false)}><X /></button></div>
+      <nav>{nav.map(({ key, label, icon: Icon }) => <a key={key} href={`#/${key}`} className={current === key ? "active" : ""}><Icon size={18} /><span>{label}</span></a>)}</nav>
+      <div className="sidebar-foot"><p>当前用户</p><strong>{user.name}</strong><span>{statusText[user.role]}</span><button onClick={logout}><LogOut size={16} />退出登录</button></div>
+    </aside>
+    <main className="main">
+      <header className="topbar"><button className="menu-button" onClick={() => setSidebar(true)}><Menu /></button><div className="search-box"><Search size={17} /><input placeholder="搜索产品、客户或订单…" /></div><span className="branch-label">TST · MAIN STORE</span><div className="avatar">{user.name.slice(0, 1)}</div></header>
+      <div className="page">
+        <header className="page-title"><div><p className="eyebrow">TIMING SERVICE OPERATIONS</p><h1>{title[0]}</h1><p>{title[1]}</p></div><div className="date-card"><span>今日</span><strong>{new Intl.DateTimeFormat("zh-CN", { month: "long", day: "numeric", weekday: "short" }).format(new Date())}</strong></div></header>
+        {content}
+      </div>
+    </main>
+    {notice && <button className="toast" onClick={() => setNotice("")}>{notice}<X size={14} /></button>}
+    {typeof modal === "string" && <CreateForm type={modal} context={context} onClose={() => setModal(null)} onSaved={() => { setModal(null); setNotice("资料已保存"); load(); }} />}
+    {modal?.type === "page" && <PageEditor page={modal.page} onClose={() => setModal(null)} onSaved={() => { setModal(null); setNotice("页面已更新"); load(); }} />}
+  </div>;
+}

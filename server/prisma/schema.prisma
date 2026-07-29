@@ -1,0 +1,306 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../generated/prisma"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+enum UserRole {
+  ADMIN
+  SALES
+  INVENTORY
+  EDITOR
+}
+
+enum CustomerType {
+  INDIVIDUAL
+  COMPANY
+}
+
+enum ProductStatus {
+  DRAFT
+  ACTIVE
+  ARCHIVED
+}
+
+enum InventoryStatus {
+  IN_STOCK
+  RESERVED
+  SOLD
+  SERVICE
+  TRANSFER
+}
+
+enum MovementType {
+  RECEIVED
+  RESERVED
+  RELEASED
+  SOLD
+  RETURNED
+  ADJUSTED
+  TRANSFERRED
+  SERVICE_OUT
+  SERVICE_IN
+}
+
+enum DocumentStatus {
+  DRAFT
+  SENT
+  ACCEPTED
+  EXPIRED
+  CANCELLED
+}
+
+enum OrderStatus {
+  DRAFT
+  CONFIRMED
+  COMPLETED
+  CANCELLED
+}
+
+enum PaymentStatus {
+  UNPAID
+  PARTIAL
+  PAID
+  REFUNDED
+}
+
+enum FulfillmentStatus {
+  UNFULFILLED
+  RESERVED
+  DELIVERED
+}
+
+enum PageStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+}
+
+model User {
+  id             String          @id @default(cuid())
+  email          String          @unique
+  name           String
+  passwordHash   String
+  role           UserRole        @default(SALES)
+  active         Boolean         @default(true)
+  lastLoginAt    DateTime?
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+  quotes         Quote[]
+  orders         Order[]
+  stockMovements StockMovement[]
+  pagesUpdated   Page[]
+  auditLogs      AuditLog[]
+}
+
+model Customer {
+  id               String       @id @default(cuid())
+  customerNumber   String       @unique
+  type             CustomerType @default(INDIVIDUAL)
+  name             String
+  companyName      String?
+  email            String?
+  phone            String?
+  whatsapp         String?
+  preferredContact String       @default("WHATSAPP")
+  language         String       @default("zh-CN")
+  notes            String?
+  createdAt        DateTime     @default(now())
+  updatedAt        DateTime     @updatedAt
+  quotes           Quote[]
+  orders           Order[]
+}
+
+model Product {
+  id                String          @id @default(cuid())
+  sku               String          @unique
+  brand             String
+  model             String
+  displayName       String
+  referenceNumber   String?
+  category          String
+  description       String?
+  movement          String?
+  caseMaterial      String?
+  strapMaterial     String?
+  diameterMm        Float?
+  condition         String          @default("NEW")
+  retailPriceCents  Int
+  costPriceCents    Int?
+  currency          String          @default("HKD")
+  status            ProductStatus   @default(ACTIVE)
+  featured          Boolean         @default(false)
+  websiteVisible    Boolean         @default(false)
+  coverImage        String?
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
+  inventoryUnits    InventoryUnit[]
+  quoteItems        QuoteItem[]
+  orderItems        OrderItem[]
+}
+
+model InventoryLocation {
+  id        String          @id @default(cuid())
+  code      String          @unique
+  name      String
+  type      String          @default("STORE")
+  active    Boolean         @default(true)
+  createdAt DateTime        @default(now())
+  units     InventoryUnit[]
+  fromMoves StockMovement[] @relation("FromLocation")
+  toMoves   StockMovement[] @relation("ToLocation")
+}
+
+model InventoryUnit {
+  id                   String          @id @default(cuid())
+  productId            String
+  serialNumber         String?         @unique
+  status               InventoryStatus @default(IN_STOCK)
+  condition            String          @default("NEW")
+  locationId           String
+  acquisitionCostCents Int?
+  sellingPriceCents    Int?
+  acquiredAt           DateTime        @default(now())
+  reservedUntil        DateTime?
+  createdAt            DateTime        @default(now())
+  updatedAt            DateTime        @updatedAt
+  product              Product         @relation(fields: [productId], references: [id])
+  location             InventoryLocation @relation(fields: [locationId], references: [id])
+  movements            StockMovement[]
+  quoteItems           QuoteItem[]
+  orderItems           OrderItem[]
+}
+
+model StockMovement {
+  id             String            @id @default(cuid())
+  inventoryUnitId String
+  type           MovementType
+  fromLocationId String?
+  toLocationId   String?
+  userId         String
+  referenceType  String?
+  referenceId    String?
+  note           String?
+  createdAt      DateTime          @default(now())
+  inventoryUnit  InventoryUnit     @relation(fields: [inventoryUnitId], references: [id])
+  fromLocation   InventoryLocation? @relation("FromLocation", fields: [fromLocationId], references: [id])
+  toLocation     InventoryLocation? @relation("ToLocation", fields: [toLocationId], references: [id])
+  user           User              @relation(fields: [userId], references: [id])
+}
+
+model Quote {
+  id            String         @id @default(cuid())
+  quoteNumber   String         @unique
+  customerId    String
+  ownerUserId   String
+  status        DocumentStatus @default(DRAFT)
+  currency      String         @default("HKD")
+  subtotalCents Int
+  discountCents Int            @default(0)
+  totalCents    Int
+  validUntil    DateTime?
+  notes         String?
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+  customer      Customer       @relation(fields: [customerId], references: [id])
+  owner         User           @relation(fields: [ownerUserId], references: [id])
+  items         QuoteItem[]
+  orders        Order[]
+}
+
+model QuoteItem {
+  id              String         @id @default(cuid())
+  quoteId         String
+  productId       String?
+  inventoryUnitId String?
+  description     String
+  quantity        Int            @default(1)
+  unitPriceCents  Int
+  discountCents   Int            @default(0)
+  lineTotalCents  Int
+  quote           Quote          @relation(fields: [quoteId], references: [id], onDelete: Cascade)
+  product         Product?       @relation(fields: [productId], references: [id])
+  inventoryUnit   InventoryUnit? @relation(fields: [inventoryUnitId], references: [id])
+}
+
+model Order {
+  id                String            @id @default(cuid())
+  orderNumber       String            @unique
+  customerId        String
+  ownerUserId       String
+  quoteId           String?
+  status            OrderStatus       @default(DRAFT)
+  paymentStatus     PaymentStatus     @default(UNPAID)
+  fulfillmentStatus FulfillmentStatus @default(UNFULFILLED)
+  currency          String            @default("HKD")
+  subtotalCents     Int
+  discountCents     Int               @default(0)
+  totalCents        Int
+  depositCents      Int               @default(0)
+  balanceCents      Int
+  notes             String?
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
+  customer          Customer          @relation(fields: [customerId], references: [id])
+  owner             User              @relation(fields: [ownerUserId], references: [id])
+  quote             Quote?            @relation(fields: [quoteId], references: [id])
+  items             OrderItem[]
+}
+
+model OrderItem {
+  id              String         @id @default(cuid())
+  orderId         String
+  productId       String?
+  inventoryUnitId String?
+  description     String
+  quantity        Int            @default(1)
+  unitPriceCents  Int
+  discountCents   Int            @default(0)
+  lineTotalCents  Int
+  order           Order          @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product         Product?       @relation(fields: [productId], references: [id])
+  inventoryUnit   InventoryUnit? @relation(fields: [inventoryUnitId], references: [id])
+}
+
+model Page {
+  id             String        @id @default(cuid())
+  slug           String        @unique
+  title          String
+  status         PageStatus    @default(DRAFT)
+  seoTitle       String?
+  seoDescription String?
+  updatedById    String
+  publishedAt    DateTime?
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+  updatedBy      User          @relation(fields: [updatedById], references: [id])
+  sections       PageSection[]
+}
+
+model PageSection {
+  id        String   @id @default(cuid())
+  pageId    String
+  type      String
+  heading   String?
+  body      String?
+  imageUrl  String?
+  ctaLabel  String?
+  ctaUrl    String?
+  sortOrder Int      @default(0)
+  settings  Json?
+  page      Page     @relation(fields: [pageId], references: [id], onDelete: Cascade)
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  userId     String?
+  action     String
+  entityType String
+  entityId   String?
+  metadata   Json?
+  createdAt  DateTime @default(now())
+  user       User?    @relation(fields: [userId], references: [id])
+}
