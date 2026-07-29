@@ -1,0 +1,391 @@
+import { useEffect, useMemo, useState } from "react";
+
+const products = [
+  {
+    id: "obsidian-open-heart",
+    category: "new",
+    label: "全新到店",
+    name: "Obsidian Open Heart",
+    title: "曜石镂空机械腕表",
+    meta: "40 mm · 自动机芯",
+    image: "/assets/watch-obsidian.jpg",
+    description: "深黑表盘结合镂空机械结构，在克制外观下保留丰富层次，适合日常佩戴，也足以应对正式场合。",
+    specs: [["表径", "40 mm"], ["机芯", "自动机械"], ["表壳", "精钢"], ["功能", "时、分、秒显示"]],
+  },
+  {
+    id: "heritage-chronograph",
+    category: "sport",
+    label: "人气推荐",
+    name: "Heritage Chronograph",
+    title: "传承计时机械腕表",
+    meta: "42 mm · 计时功能",
+    image: "/assets/watch-black.jpg",
+    description: "清晰刻度与坚实比例兼顾运动气息和日常实用性，低调黑色处理让复杂功能保持利落。",
+    specs: [["表径", "42 mm"], ["机芯", "自动机械"], ["表带", "精钢"], ["功能", "计时与日期显示"]],
+  },
+  {
+    id: "metropolitan-steel",
+    category: "classic",
+    label: "店内精选",
+    name: "Metropolitan Steel",
+    title: "都会精钢机械腕表",
+    meta: "39 mm · 精钢表带",
+    image: "/assets/watch-minimal.jpg",
+    description: "简洁盘面与纤薄轮廓形成耐看的现代比例，是一枚容易配搭西装与休闲服装的日常腕表。",
+    specs: [["表径", "39 mm"], ["机芯", "自动机械"], ["表带", "精钢"], ["风格", "现代简约"]],
+  },
+  {
+    id: "tsim-sha-tsui-classic",
+    category: "classic",
+    label: "经典之选",
+    name: "Tsim Sha Tsui Classic",
+    title: "尖沙咀经典机械腕表",
+    meta: "41 mm · 日期显示",
+    image: "/assets/watch-wrist.jpg",
+    description: "经典外形、实用日期功能与稳重质感相互平衡，适合作为第一枚机械腕表或长久佩戴的收藏。",
+    specs: [["表径", "41 mm"], ["机芯", "自动机械"], ["表壳", "精钢"], ["功能", "日期显示"]],
+  },
+];
+
+const filters = [
+  { id: "all", label: "全部精选" },
+  { id: "new", label: "最新到店" },
+  { id: "classic", label: "经典款式" },
+  { id: "sport", label: "运动腕表" },
+];
+
+function BrandMark() {
+  return (
+    <a className="brand" href="/#top" aria-label="天时钟表珠宝首页">
+      <img src="/assets/timing-service-logo.jpg" alt="" />
+      <span><strong>TIMING SERVICE</strong><small>天时钟表珠宝</small></span>
+    </a>
+  );
+}
+
+function InquiryDialog({ open, onClose, product }) {
+  const [sent, setSent] = useState(false);
+
+  useEffect(() => {
+    if (open) setSent(false);
+  }, [open, product]);
+
+  if (!open) return null;
+
+  return (
+    <div className="dialog-backdrop" role="presentation" onMouseDown={onClose}>
+      <section className="inquiry-dialog" role="dialog" aria-modal="true" aria-labelledby="inquiry-title" onMouseDown={(event) => event.stopPropagation()}>
+        <button className="dialog-close" type="button" onClick={onClose} aria-label="关闭查询窗口">关闭</button>
+        {sent ? (
+          <div className="success-state">
+            <p className="eyebrow">THANK YOU</p>
+            <h2 id="inquiry-title">查询已记录</h2>
+            <p>我们的钟表顾问会尽快联系你，并确认款式、价格及到店安排。</p>
+            <button className="button button-dark" type="button" onClick={onClose}>返回网站</button>
+          </div>
+        ) : (
+          <>
+            <p className="eyebrow">PRIVATE APPOINTMENT</p>
+            <h2 id="inquiry-title">专人查询</h2>
+            <p className="dialog-intro">{product ? `查询款式：${product}` : "预约到店或查询心仪腕表，我们会为你安排一对一服务。"}</p>
+            <form onSubmit={(event) => { event.preventDefault(); setSent(true); }}>
+              <label>称呼<input name="name" placeholder="例如：陈先生" required /></label>
+              <label>联系电话<input name="phone" type="tel" placeholder="+852" required /></label>
+              <label>查询内容<textarea name="message" rows="4" defaultValue={product ? `我想查询 ${product} 的现货及价格。` : ""} placeholder="请告诉我们你想寻找的品牌或款式" /></label>
+              <button className="button button-gold full-width" type="submit">提交查询</button>
+            </form>
+          </>
+        )}
+      </section>
+    </div>
+  );
+}
+
+function SiteHeader({ theme, setTheme, menuOpen, setMenuOpen, openInquiry }) {
+  return (
+    <>
+      <div className="announcement">
+        <p>香港尖沙咀 · 名表精选 · 欢迎预约鉴赏</p>
+        <button type="button" onClick={() => openInquiry()}>预约到店</button>
+      </div>
+      <header className="site-header">
+        <BrandMark />
+        <button className="menu-toggle" type="button" aria-expanded={menuOpen} aria-controls="main-nav" onClick={() => setMenuOpen((value) => !value)}>
+          {menuOpen ? "关闭" : "菜单"}
+        </button>
+        <nav id="main-nav" className={menuOpen ? "nav-open" : ""} aria-label="主要导航">
+          <a href="/#collection" onClick={() => setMenuOpen(false)}>腕表精选</a>
+          <a href="/#services" onClick={() => setMenuOpen(false)}>专业服务</a>
+          <a href="/#about" onClick={() => setMenuOpen(false)}>关于天时</a>
+          <a href="/#visit" onClick={() => setMenuOpen(false)}>到店鉴赏</a>
+        </nav>
+        <div className="header-actions">
+          <button className="theme-toggle" type="button" aria-label={`切换至${theme === "dark" ? "浅色" : "深色"}模式`} onClick={() => setTheme((value) => value === "dark" ? "light" : "dark")}>
+            <span>{theme === "dark" ? "DARK" : "LIGHT"}</span><i aria-hidden="true" />
+          </button>
+          <button className="text-action" type="button" onClick={() => openInquiry()}>私人查询</button>
+        </div>
+      </header>
+    </>
+  );
+}
+
+function ProductCard({ product, openInquiry }) {
+  return (
+    <article className="product-card">
+      <a className="product-image-link" href={`#/product/${product.id}`} aria-label={`查看 ${product.name} 详情`}>
+        <div className="product-image-wrap"><img src={product.image} alt={`${product.name} 腕表`} /><span>{product.label}</span></div>
+      </a>
+      <div className="product-content">
+        <p>TIMING SELECT</p>
+        <a href={`#/product/${product.id}`}><h3>{product.name}</h3></a>
+        <span>{product.meta}</span>
+        <strong>价格请向专人查询</strong>
+        <div className="product-card-actions">
+          <a href={`#/product/${product.id}`}>查看详情</a>
+          <button type="button" onClick={() => openInquiry(product.name)}>专人查询</button>
+        </div>
+      </div>
+    </article>
+  );
+}
+
+function HomePage({ openInquiry }) {
+  const [filter, setFilter] = useState("all");
+  const [subscribed, setSubscribed] = useState(false);
+  const visibleProducts = useMemo(() => filter === "all" ? products : products.filter((product) => product.category === filter), [filter]);
+
+  return (
+    <main id="main">
+      <section className="hero" id="top" aria-labelledby="hero-title">
+        <img className="hero-image" src="/assets/hero-watch.png" alt="黑金机械腕表细节特写" />
+        <div className="hero-content">
+          <p className="eyebrow">FINE WATCHES · HONG KONG</p>
+          <h1 id="hero-title">时间，值得<br />细意鉴赏。</h1>
+          <p className="hero-copy">由经典传承到当代杰作，天时为你挑选每一枚值得收藏的腕表，并在尖沙咀提供专属鉴赏体验。</p>
+          <div className="hero-actions">
+            <a className="button button-gold" href="#collection">探索腕表</a>
+            <button className="button button-ghost" type="button" onClick={() => openInquiry()}>预约私人鉴赏</button>
+          </div>
+        </div>
+        <div className="hero-note"><span>CURATED IN</span><strong>TSIM SHA TSUI</strong></div>
+      </section>
+
+      <section className="trust-bar" aria-label="服务承诺">
+        <div><span>01</span><p><strong>严选名表</strong><small>每枚腕表均由专人甄选</small></p></div>
+        <div><span>02</span><p><strong>专业顾问</strong><small>一对一选表及收藏建议</small></p></div>
+        <div><span>03</span><p><strong>尖沙咀门店</strong><small>繁华核心，方便到店鉴赏</small></p></div>
+      </section>
+
+      <section className="collection section-pad" id="collection">
+        <div className="section-heading">
+          <div><p className="eyebrow">THE SELECTION</p><h2>本周腕表精选</h2></div>
+          <p>每一枚腕表都有自己的性格。由日常佩戴到重要收藏，让我们为你寻找合适的一枚。</p>
+        </div>
+        <div className="filter-row" role="tablist" aria-label="筛选腕表">
+          {filters.map((item) => (
+            <button key={item.id} type="button" role="tab" aria-selected={filter === item.id} onClick={() => setFilter(item.id)}>{item.label}</button>
+          ))}
+        </div>
+        <div className="product-grid" aria-live="polite">
+          {visibleProducts.map((product) => <ProductCard key={product.id} product={product} openInquiry={openInquiry} />)}
+        </div>
+        <div className="view-all-row">
+          <a className="button button-outline" href="#/catalogue">查看全部腕表</a>
+        </div>
+      </section>
+
+      <section className="editorial-banner" aria-labelledby="signature-title">
+        <img src="/assets/collection-watches.png" alt="三款精选机械腕表陈列" />
+        <div className="editorial-copy">
+          <p className="eyebrow">SIGNATURE COLLECTION</p><h2 id="signature-title">三种个性，一种准则。</h2>
+          <p>精准机芯、耐看比例、细腻工艺。我们以专业眼光，精选真正能陪伴时间的作品。</p>
+          <button className="button button-light" type="button" onClick={() => openInquiry()}>寻找你的腕表</button>
+        </div>
+      </section>
+
+      <section className="craft section-pad" id="services">
+        <div className="craft-image"><img src="/assets/atelier-watchmaker.png" alt="钟表技师检查机械机芯" /><span>MECHANICAL PRECISION</span></div>
+        <div className="craft-copy">
+          <p className="eyebrow">SERVICE & EXPERTISE</p><h2>不止选表，也照顾每一段时间。</h2>
+          <p>高级腕表需要知识，也需要耐心。我们由了解你的佩戴习惯开始，提供选购建议、基本检查与后续服务安排。</p>
+          <div className="service-list">
+            <article><span>01</span><div><h3>腕表选购顾问</h3><p>根据风格、用途与预算，提供清晰而中肯的比较。</p></div></article>
+            <article><span>02</span><div><h3>腕表状况检视</h3><p>由外观、功能到配件资料，帮助你更全面了解腕表。</p></div></article>
+            <article><span>03</span><div><h3>售后服务安排</h3><p>提供保养与维修咨询，让珍藏长久保持最佳状态。</p></div></article>
+          </div>
+        </div>
+      </section>
+
+      <section className="story section-pad" id="about">
+        <p className="eyebrow">OUR POINT OF VIEW</p>
+        <blockquote>“好的腕表，不只记录时间；它记录一个人的选择。”</blockquote>
+        <p className="story-copy">天时钟表珠宝位于香港尖沙咀。我们相信真正的奢华不是张扬，而是清楚每一枚腕表的价值，并以诚恳专业的方式交到客人手上。</p>
+      </section>
+
+      <section className="visit section-pad" id="visit">
+        <div className="visit-card">
+          <p className="eyebrow">VISIT TIMING SERVICE</p><h2>到尖沙咀，慢慢挑一枚好表。</h2>
+          <p>欢迎预约私人鉴赏时段。告诉我们你感兴趣的品牌或款式，我们会预先准备。</p>
+          <button className="button button-gold" type="button" onClick={() => openInquiry()}>预约到店鉴赏</button>
+        </div>
+        <div className="visit-details">
+          <div><span>LOCATION</span><strong>香港 · 尖沙咀</strong><small>详细地址将在预约确认后提供</small></div>
+          <div><span>OPENING HOURS</span><strong>每日营业</strong><small>敬请预约，以便安排专人接待</small></div>
+          <div>
+            <span>CONTACT</span><strong>Facebook / 私人查询</strong>
+            <a href="https://www.facebook.com/people/%E5%A4%A9%E6%99%82%E9%90%98%E9%8C%B6%E7%8F%A0%E5%AF%B6-Timing-watch/61577717043550/" target="_blank" rel="noreferrer">前往 Facebook 专页</a>
+          </div>
+        </div>
+      </section>
+
+      <section className="newsletter">
+        <div><p className="eyebrow">PRIVATE LIST</p><h2>率先收到新货与收藏资讯</h2></div>
+        {subscribed ? <p className="subscribe-success">登记完成，谢谢你。</p> : (
+          <form onSubmit={(event) => { event.preventDefault(); setSubscribed(true); }}>
+            <label className="sr-only" htmlFor="email">电子邮箱</label>
+            <input id="email" type="email" placeholder="你的电子邮箱" required /><button type="submit">订阅</button>
+          </form>
+        )}
+      </section>
+    </main>
+  );
+}
+
+function CataloguePage({ openInquiry }) {
+  return (
+    <main id="main" className="catalogue-page">
+      <section className="catalogue-hero">
+        <a className="back-link" href="/#collection">返回精选目录</a>
+        <p className="eyebrow">ALL TIMEPIECES</p>
+        <h1>全部腕表</h1>
+        <p>浏览天时目前的精选系列。每一枚腕表都可进入详情页查看规格，并预约专人鉴赏。</p>
+      </section>
+      <section className="catalogue-products section-pad" aria-label="全部腕表目录">
+        <div className="product-grid catalogue-grid">
+          {products.map((product) => <ProductCard key={product.id} product={product} openInquiry={openInquiry} />)}
+        </div>
+      </section>
+    </main>
+  );
+}
+
+function ProductDetailPage({ product, openInquiry }) {
+  const related = products.filter((item) => item.id !== product.id).slice(0, 3);
+
+  return (
+    <main id="main" className="product-detail-page">
+      <section className="product-detail-hero">
+        <div className="product-detail-image">
+          <img src={product.image} alt={`${product.name} 腕表详情`} />
+          <span>{product.label}</span>
+        </div>
+        <div className="product-detail-copy">
+          <a className="back-link" href="/#collection">返回精选目录</a>
+          <p className="eyebrow">TIMING SELECT</p>
+          <h1>{product.name}</h1>
+          <h2>{product.title}</h2>
+          <p>{product.description}</p>
+          <strong>价格请向专人查询</strong>
+          <div className="product-detail-actions">
+            <button className="button button-gold" type="button" onClick={() => openInquiry(product.name)}>查询现货与价格</button>
+            <a className="button button-outline" href="#/catalogue">查看全部腕表</a>
+          </div>
+        </div>
+      </section>
+
+      <section className="product-spec-section section-pad">
+        <div>
+          <p className="eyebrow">SPECIFICATIONS</p>
+          <h2>腕表规格</h2>
+        </div>
+        <dl className="product-spec-grid">
+          {product.specs.map(([term, value]) => <div key={term}><dt>{term}</dt><dd>{value}</dd></div>)}
+        </dl>
+      </section>
+
+      <section className="product-story-detail">
+        <img src="/assets/atelier-watchmaker.png" alt="钟表技师检查机械机芯" />
+        <div>
+          <p className="eyebrow">PERSONAL SERVICE</p>
+          <h2>亲手感受，才能真正了解。</h2>
+          <p>照片和规格只是开始。我们建议亲临尖沙咀门店，比较腕表的尺寸、重量与佩戴感，再作出适合自己的选择。</p>
+          <button className="button button-light" type="button" onClick={() => openInquiry(product.name)}>预约私人鉴赏</button>
+        </div>
+      </section>
+
+      <section className="related-products section-pad">
+        <div className="section-heading">
+          <div><p className="eyebrow">YOU MAY ALSO LIKE</p><h2>其他精选腕表</h2></div>
+          <a className="back-link" href="#/catalogue">查看全部腕表</a>
+        </div>
+        <div className="product-grid related-grid">
+          {related.map((item) => <ProductCard key={item.id} product={item} openInquiry={openInquiry} />)}
+        </div>
+      </section>
+    </main>
+  );
+}
+
+function SiteFooter() {
+  return (
+    <footer>
+      <div className="footer-main">
+        <BrandMark /><p>香港尖沙咀高级钟表选购及专业顾问服务。</p>
+        <nav aria-label="页尾导航"><a href="/#collection">腕表精选</a><a href="/#services">专业服务</a><a href="/#about">关于天时</a><a href="/#visit">联系我们</a></nav>
+      </div>
+      <div className="footer-bottom"><span>© 2026 TIMING SERVICE. ALL RIGHTS RESERVED.</span><span>HONG KONG · TSIM SHA TSUI</span></div>
+    </footer>
+  );
+}
+
+export function App() {
+  const [theme, setTheme] = useState(() => localStorage.getItem("timing-theme") || "dark");
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [dialogOpen, setDialogOpen] = useState(false);
+  const [selectedProduct, setSelectedProduct] = useState("");
+  const [route, setRoute] = useState(() => window.location.hash);
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    localStorage.setItem("timing-theme", theme);
+  }, [theme]);
+
+  useEffect(() => {
+    const handleHashChange = () => {
+      setRoute(window.location.hash);
+      setMenuOpen(false);
+    };
+    window.addEventListener("hashchange", handleHashChange);
+    return () => window.removeEventListener("hashchange", handleHashChange);
+  }, []);
+
+  useEffect(() => {
+    if (route.startsWith("#/")) window.scrollTo(0, 0);
+  }, [route]);
+
+  function openInquiry(product = "") {
+    setSelectedProduct(product);
+    setDialogOpen(true);
+    setMenuOpen(false);
+  }
+
+  const productId = route.match(/^#\/product\/(.+)$/)?.[1];
+  const selectedDetailProduct = products.find((product) => product.id === productId);
+
+  return (
+    <div className="site-shell">
+      <a className="skip-link" href="#main">跳到主要内容</a>
+      <SiteHeader theme={theme} setTheme={setTheme} menuOpen={menuOpen} setMenuOpen={setMenuOpen} openInquiry={openInquiry} />
+      {selectedDetailProduct ? (
+        <ProductDetailPage product={selectedDetailProduct} openInquiry={openInquiry} />
+      ) : route === "#/catalogue" ? (
+        <CataloguePage openInquiry={openInquiry} />
+      ) : (
+        <HomePage openInquiry={openInquiry} />
+      )}
+      <SiteFooter />
+      <InquiryDialog open={dialogOpen} onClose={() => setDialogOpen(false)} product={selectedProduct} />
+    </div>
+  );
+}

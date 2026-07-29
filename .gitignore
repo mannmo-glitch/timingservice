@@ -1,0 +1,19 @@
+.DS_Store
+
+# Local environment files
+.env
+.env.*
+!.env.example
+
+# Frontend dependencies and generated output
+website/node_modules/
+website/dist/
+
+# Local visual QA captures
+website/qa-*.png
+
+# Logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
