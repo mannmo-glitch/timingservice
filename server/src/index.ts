@@ -1,6 +1,10 @@
 import express, { type NextFunction, type Request, type Response } from "express";
 import cors from "cors";
 import bcrypt from "bcryptjs";
+import multer from "multer";
+import { randomUUID } from "node:crypto";
+import { existsSync, mkdirSync } from "node:fs";
+import { resolve } from "node:path";
 import { z } from "zod";
 import { config } from "./config";
 import { prisma } from "./lib/prisma";
@@ -15,9 +19,38 @@ import {
 import { nextCustomerNumber, nextOrderNumber, nextQuoteNumber } from "./lib/numbers";
 
 const app = express();
+const uploadsDirectory = resolve(process.cwd(), "uploads");
+
+if (!existsSync(uploadsDirectory)) {
+  mkdirSync(uploadsDirectory, { recursive: true });
+}
+
+const imageUpload = multer({
+  storage: multer.diskStorage({
+    destination: uploadsDirectory,
+    filename: (_req, file, callback) => {
+      const extensionByType: Record<string, string> = {
+        "image/jpeg": ".jpg",
+        "image/png": ".png",
+        "image/webp": ".webp"
+      };
+      callback(null, `product-${Date.now()}-${randomUUID()}${extensionByType[file.mimetype] || ""}`);
+    }
+  }),
+  limits: { fileSize: 8 * 1024 * 1024 },
+  fileFilter: (_req, file, callback) => {
+    const allowedTypes = ["image/jpeg", "image/png", "image/webp"];
+    if (allowedTypes.includes(file.mimetype)) {
+      callback(null, true);
+      return;
+    }
+    callback(new Error("只接受 JPG、PNG 或 WebP 图片"));
+  }
+});
 
 app.use(cors({ origin: config.adminOrigin, credentials: true }));
 app.use(express.json({ limit: "2mb" }));
+app.use("/uploads", express.static(uploadsDirectory));
 
 const asyncRoute = (handler: (req: any, res: Response) => Promise<unknown>) =>
   (req: Request, res: Response, next: NextFunction) => Promise.resolve(handler(req, res)).catch(next);
@@ -29,6 +62,7 @@ const productInput = z.object({
   displayName: z.string().min(1),
   referenceNumber: z.string().optional().nullable(),
   category: z.string().min(1),
+  websiteCategory: z.enum(["new", "classic", "sport"]).default("new"),
   description: z.string().optional().nullable(),
   movement: z.string().optional().nullable(),
   caseMaterial: z.string().optional().nullable(),
@@ -58,6 +92,22 @@ const customerInput = z.object({
 app.get("/api/health", (_req, res) => {
   res.json({ status: "ok", service: "Timing Service Admin API" });
 });
+
+app.post(
+  "/api/uploads/product",
+  requireAuth,
+  requireRole("ADMIN", "INVENTORY"),
+  imageUpload.single("image"),
+  (req, res) => {
+    if (!req.file) {
+      return res.status(400).json({ error: "请选择产品图片" });
+    }
+    return res.status(201).json({
+      url: `/uploads/${req.file.filename}`,
+      filename: req.file.filename
+    });
+  }
+);
 
 app.post("/api/auth/login", asyncRoute(async (req, res) => {
   const input = z.object({ email: z.string().email(), password: z.string().min(6) }).parse(req.body);
@@ -366,6 +416,12 @@ app.use((error: unknown, _req: Request, res: Response, _next: NextFunction) => {
   console.error(error);
   if (error instanceof z.ZodError) {
     return res.status(400).json({ error: "输入资料不完整", details: error.issues });
+  }
+  if (error instanceof multer.MulterError) {
+    return res.status(400).json({ error: error.code === "LIMIT_FILE_SIZE" ? "图片不能超过 8 MB" : "图片上传失败" });
+  }
+  if (error instanceof Error && error.message.startsWith("只接受")) {
+    return res.status(400).json({ error: error.message });
   }
   const message = error instanceof Error ? error.message : "服务器错误";
   res.status(500).json({ error: message });

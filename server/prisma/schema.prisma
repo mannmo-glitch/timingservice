@@ -122,6 +122,7 @@ model Product {
   displayName       String
   referenceNumber   String?
   category          String
+  websiteCategory   String          @default("new")
   description       String?
   movement          String?
   caseMaterial      String?

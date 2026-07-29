@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import {
   Boxes, ChevronRight, CircleDollarSign, FilePenLine, FileText, Gauge, LogOut,
-  Menu, PackageSearch, Plus, RefreshCw, Search, ShieldCheck, ShoppingBag,
+  ImagePlus, Menu, PackageSearch, Plus, RefreshCw, Search, ShieldCheck, ShoppingBag,
   Sparkles, UserRound, UsersRound, Warehouse, X
 } from "lucide-react";
 
@@ -37,6 +37,16 @@ const statusText = {
   INVENTORY: "库存管理", EDITOR: "内容编辑"
 };
 
+const websiteFilters = [
+  { id: "all", label: "全部精选" },
+  { id: "new", label: "最新到店" },
+  { id: "classic", label: "经典款式" },
+  { id: "sport", label: "运动腕表" }
+];
+
+const websiteCategoryLabel = (value) =>
+  websiteFilters.find((filter) => filter.id === value)?.label || "未分类";
+
 const money = (cents = 0) => new Intl.NumberFormat("zh-CN", {
   style: "currency", currency: "HKD", maximumFractionDigits: 0
 }).format(cents / 100);
@@ -46,9 +56,10 @@ const date = (value) => value ? new Intl.DateTimeFormat("zh-CN", {
 }).format(new Date(value)) : "—";
 
 async function api(path, options = {}) {
+  const isFormData = options.body instanceof FormData;
   const response = await fetch(path, {
     credentials: "include",
-    headers: { "Content-Type": "application/json", ...(options.headers || {}) },
+    headers: { ...(isFormData ? {} : { "Content-Type": "application/json" }), ...(options.headers || {}) },
     ...options
   });
   const payload = await response.json().catch(() => ({}));
@@ -195,17 +206,41 @@ function Loading() {
 }
 
 function Products({ data, openCreate }) {
+  const [filter, setFilter] = useState("all");
+  const filteredProducts = (data || []).filter((product) =>
+    filter === "all" || product.websiteCategory === filter
+  );
+
   return <section className="panel">
-    <PanelHead eyebrow="PRODUCT DATABASE" title={`${data?.length || 0} 款腕表`} action={<button className="primary" onClick={openCreate}><Plus size={16} />新增产品</button>} />
+    <header className="product-toolbar">
+      <div>
+        <p className="eyebrow">PRODUCT DATABASE</p>
+        <nav className="filter-tabs" aria-label="网站产品分类">
+          {websiteFilters.map((item) => (
+            <button
+              type="button"
+              key={item.id}
+              className={filter === item.id ? "active" : ""}
+              onClick={() => setFilter(item.id)}
+              aria-pressed={filter === item.id}
+            >
+              {item.label}
+            </button>
+          ))}
+        </nav>
+      </div>
+      <button className="primary" onClick={openCreate}><Plus size={16} />新增产品</button>
+    </header>
     {!data ? <Loading /> : <div className="table-wrap"><table>
-      <thead><tr><th>产品</th><th>品牌／型号</th><th>参考编号</th><th>售价</th><th>库存</th><th>网站</th><th>状态</th></tr></thead>
-      <tbody>{data.map((product) => <tr key={product.id}>
+      <thead><tr><th>产品</th><th>品牌／型号</th><th>参考编号</th><th>售价</th><th>库存</th><th>网站分类</th><th>网站</th><th>状态</th></tr></thead>
+      <tbody>{filteredProducts.map((product) => <tr key={product.id}>
         <td><div className="product-cell">{product.coverImage ? <img src={product.coverImage} alt="" /> : <span />}<div><strong>{product.displayName}</strong><small>{product.sku}</small></div></div></td>
         <td>{product.brand}<small>{product.model}</small></td><td>{product.referenceNumber || "—"}</td>
         <td className="money">{money(product.retailPriceCents)}</td><td>{product.inventoryUnits.filter((u) => u.status === "IN_STOCK").length}</td>
-        <td>{product.websiteVisible ? "显示" : "隐藏"}</td><td><Badge value={product.status} /></td>
+        <td>{websiteCategoryLabel(product.websiteCategory)}</td><td>{product.websiteVisible ? "显示" : "隐藏"}</td><td><Badge value={product.status} /></td>
       </tr>)}</tbody>
     </table></div>}
+    {data && !filteredProducts.length && <Empty text="这个分类暂时没有产品" />}
   </section>;
 }
 
@@ -298,19 +333,33 @@ function FormActions({ onClose, busy, label = "保存资料" }) {
 function CreateForm({ type, context, onClose, onSaved }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [imagePreview, setImagePreview] = useState("");
   const titles = { product: "新增产品", customer: "新增客户", user: "新增用户", inventory: "收货入库", quote: "建立报价" };
+
+  useEffect(() => () => {
+    if (imagePreview) URL.revokeObjectURL(imagePreview);
+  }, [imagePreview]);
 
   async function submit(event) {
     event.preventDefault();
     setBusy(true); setError("");
     const f = new FormData(event.currentTarget);
     try {
-      if (type === "product") await api("/api/products", { method: "POST", body: JSON.stringify({
-        sku: f.get("sku"), brand: f.get("brand"), model: f.get("model"), displayName: f.get("displayName"),
-        referenceNumber: f.get("referenceNumber"), category: f.get("category"),
-        retailPriceCents: Math.round(Number(f.get("price")) * 100), costPriceCents: Math.round(Number(f.get("cost")) * 100),
-        featured: f.get("featured") === "on", websiteVisible: f.get("websiteVisible") === "on"
-      }) });
+      if (type === "product") {
+        const imageFile = f.get("coverImage");
+        let coverImage = null;
+        if (imageFile instanceof File && imageFile.size) {
+          const uploadData = new FormData();
+          uploadData.append("image", imageFile);
+          coverImage = (await api("/api/uploads/product", { method: "POST", body: uploadData })).url;
+        }
+        await api("/api/products", { method: "POST", body: JSON.stringify({
+          sku: f.get("sku"), brand: f.get("brand"), model: f.get("model"), displayName: f.get("displayName"),
+          referenceNumber: f.get("referenceNumber"), category: f.get("category"), websiteCategory: f.get("websiteCategory"),
+          retailPriceCents: Math.round(Number(f.get("price")) * 100), costPriceCents: Math.round(Number(f.get("cost")) * 100),
+          featured: f.get("featured") === "on", websiteVisible: f.get("websiteVisible") === "on", coverImage
+        }) });
+      }
       if (type === "customer") await api("/api/customers", { method: "POST", body: JSON.stringify({
         type: f.get("customerType"), name: f.get("name"), companyName: f.get("companyName"),
         email: f.get("email"), phone: f.get("phone"), whatsapp: f.get("whatsapp"),
@@ -338,9 +387,31 @@ function CreateForm({ type, context, onClose, onSaved }) {
   return <Modal title={titles[type]} onClose={onClose} wide={type === "product"}>
     <form className="modal-form" onSubmit={submit}>
       {type === "product" && <>
+        <label className={`image-upload ${imagePreview ? "has-image" : ""}`}>
+          <input
+            className="visually-hidden"
+            type="file"
+            name="coverImage"
+            accept="image/jpeg,image/png,image/webp"
+            onChange={(event) => {
+              if (imagePreview) URL.revokeObjectURL(imagePreview);
+              const file = event.target.files?.[0];
+              setImagePreview(file ? URL.createObjectURL(file) : "");
+            }}
+          />
+          {imagePreview
+            ? <img src={imagePreview} alt="产品图片预览" />
+            : <span className="image-upload-icon"><ImagePlus size={25} /></span>}
+          <span className="image-upload-copy">
+            <strong>{imagePreview ? "已选择产品图片" : "上传产品图片"}</strong>
+            <small>{imagePreview ? "点击可更换图片" : "支持 JPG、PNG、WebP，最大 8 MB"}</small>
+          </span>
+          <span className="image-upload-action">{imagePreview ? "更换图片" : "选择图片"}</span>
+        </label>
         <div className="form-grid"><label>SKU<input name="sku" required placeholder="TS-NEW-005" /></label><label>品牌<input name="brand" required placeholder="Rolex" /></label>
           <label>型号<input name="model" required placeholder="Submariner" /></label><label>显示名称<input name="displayName" required placeholder="Ocean Black" /></label>
-          <label>参考编号<input name="referenceNumber" placeholder="126610LN" /></label><label>分类<input name="category" required placeholder="潜水腕表" /></label>
+          <label>参考编号<input name="referenceNumber" placeholder="126610LN" /></label><label>腕表类型<input name="category" required placeholder="潜水腕表" /></label>
+          <label>网站分类<select name="websiteCategory" defaultValue="new"><option value="new">最新到店</option><option value="classic">经典款式</option><option value="sport">运动腕表</option></select></label>
           <label>售价（HKD）<input name="price" type="number" min="0" required /></label><label>成本（HKD）<input name="cost" type="number" min="0" required /></label></div>
         <div className="check-row"><label><input type="checkbox" name="featured" />精选产品</label><label><input type="checkbox" name="websiteVisible" />在网站显示</label></div>
       </>}

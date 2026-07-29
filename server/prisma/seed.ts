@@ -44,25 +44,25 @@ async function main() {
   const productSeeds = [
     {
       sku: "TS-OBS-001", brand: "Rolex", model: "Cosmograph Daytona", displayName: "Obsidian Open Heart",
-      referenceNumber: "116500LN", category: "运动腕表", movement: "自动机械", caseMaterial: "精钢",
+      referenceNumber: "116500LN", category: "运动腕表", websiteCategory: "new", movement: "自动机械", caseMaterial: "精钢",
       strapMaterial: "橡胶", diameterMm: 40, retailPriceCents: 23800000, costPriceCents: 19800000,
       featured: true, websiteVisible: true, coverImage: "/assets/watch-obsidian.jpg"
     },
     {
       sku: "TS-HER-002", brand: "Tudor", model: "Pelagos", displayName: "Heritage Chronograph",
-      referenceNumber: "M25600TN", category: "潜水腕表", movement: "自动机械", caseMaterial: "钛金属",
+      referenceNumber: "M25600TN", category: "潜水腕表", websiteCategory: "sport", movement: "自动机械", caseMaterial: "钛金属",
       strapMaterial: "钛金属", diameterMm: 42, retailPriceCents: 4580000, costPriceCents: 3620000,
       featured: true, websiteVisible: true, coverImage: "/assets/watch-black.jpg"
     },
     {
       sku: "TS-MET-003", brand: "Bricault", model: "Metropolitan", displayName: "Metropolitan Steel",
-      referenceNumber: "BR-M39", category: "经典腕表", movement: "自动机械", caseMaterial: "精钢",
+      referenceNumber: "BR-M39", category: "经典腕表", websiteCategory: "classic", movement: "自动机械", caseMaterial: "精钢",
       strapMaterial: "精钢", diameterMm: 39, retailPriceCents: 3280000, costPriceCents: 2400000,
       featured: true, websiteVisible: true, coverImage: "/assets/watch-minimal.jpg"
     },
     {
       sku: "TS-TST-004", brand: "Rolex", model: "Datejust", displayName: "Tsim Sha Tsui Classic",
-      referenceNumber: "126334", category: "经典腕表", movement: "自动机械", caseMaterial: "精钢及白金",
+      referenceNumber: "126334", category: "经典腕表", websiteCategory: "classic", movement: "自动机械", caseMaterial: "精钢及白金",
       strapMaterial: "精钢", diameterMm: 41, retailPriceCents: 12800000, costPriceCents: 10500000,
       featured: true, websiteVisible: true, coverImage: "/assets/watch-wrist.jpg"
     }
@@ -72,7 +72,7 @@ async function main() {
   for (const product of productSeeds) {
     products.push(await prisma.product.upsert({
       where: { sku: product.sku },
-      update: {},
+      update: { websiteCategory: product.websiteCategory },
       create: { ...product, description: `${product.brand} ${product.model} 精选腕表，欢迎预约到店鉴赏。` }
     }));
   }

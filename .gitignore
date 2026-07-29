@@ -16,6 +16,7 @@ website/qa-*.png
 server/.env
 server/dev.db
 server/dev.db-journal
+server/uploads/
 server/generated/
 server/node_modules/
 
