@@ -32,7 +32,7 @@ const statusText = {
   RESERVED: "已预留", SOLD: "已售出", SERVICE: "维修中", TRANSFER: "调拨中",
   SENT: "已发送", ACCEPTED: "已接受", EXPIRED: "已过期", CANCELLED: "已取消",
   CONFIRMED: "已确认", COMPLETED: "已完成", UNPAID: "未付款", PARTIAL: "部分付款",
-  PAID: "已付款", UNFULFILLED: "待安排", DELIVERED: "已交付",
+  PAID: "已付款", REFUNDED: "已退款", UNFULFILLED: "待安排", DELIVERED: "已交付",
   PUBLISHED: "已发布", ADMIN: "管理员", SALES: "销售顾问",
   INVENTORY: "库存管理", EDITOR: "内容编辑"
 };
@@ -245,21 +245,22 @@ function Products({ data, openCreate, openEdit, openDelete, canDelete }) {
   </section>;
 }
 
-function Customers({ data, openCreate }) {
+function Customers({ data, openCreate, openEdit, openDelete, canDelete }) {
   return <section className="panel">
     <PanelHead eyebrow="CUSTOMER DATABASE" title={`${data?.length || 0} 位客户`} action={<button className="primary" onClick={openCreate}><Plus size={16} />新增客户</button>} />
     {!data ? <Loading /> : <div className="table-wrap"><table>
-      <thead><tr><th>客户</th><th>联络方式</th><th>偏好渠道</th><th>报价</th><th>订单</th><th>最近更新</th></tr></thead>
+      <thead><tr><th>客户</th><th>联络方式</th><th>偏好渠道</th><th>报价</th><th>订单</th><th>最近更新</th><th>操作</th></tr></thead>
       <tbody>{data.map((customer) => <tr key={customer.id}>
         <td><strong>{customer.name}</strong><small>{customer.customerNumber}{customer.companyName ? ` · ${customer.companyName}` : ""}</small></td>
         <td>{customer.phone || customer.email || "—"}<small>{customer.email}</small></td><td>{customer.preferredContact}</td>
         <td>{customer._count.quotes}</td><td>{customer._count.orders}</td><td>{date(customer.updatedAt)}</td>
+        <td><div className="row-actions"><button type="button" onClick={() => openEdit(customer)}><Pencil size={14} />编辑</button>{canDelete && <button type="button" className="delete-action" onClick={() => openDelete(customer)}><Trash2 size={14} />删除</button>}</div></td>
       </tr>)}</tbody>
     </table></div>}
   </section>;
 }
 
-function Users({ data, openCreate, onToggle }) {
+function Users({ data, openCreate, openEdit, openDelete, currentUserId }) {
   return <section className="panel">
     <PanelHead eyebrow="ACCESS CONTROL" title={`${data?.length || 0} 个员工账号`} action={<button className="primary" onClick={openCreate}><Plus size={16} />新增用户</button>} />
     {!data ? <Loading /> : <div className="table-wrap"><table>
@@ -267,13 +268,13 @@ function Users({ data, openCreate, onToggle }) {
       <tbody>{data.map((user) => <tr key={user.id}>
         <td><strong>{user.name}</strong><small>{user.email}</small></td><td><Badge value={user.role} /></td>
         <td><span className={`live-dot ${user.active ? "" : "off"}`} />{user.active ? "启用" : "停用"}</td>
-        <td>{date(user.lastLoginAt)}</td><td><button className="text-button" onClick={() => onToggle(user)}>{user.active ? "停用账号" : "重新启用"}</button></td>
+        <td>{date(user.lastLoginAt)}</td><td><div className="row-actions"><button type="button" onClick={() => openEdit(user)}><Pencil size={14} />编辑</button>{user.id !== currentUserId && <button type="button" className="delete-action" onClick={() => openDelete(user)}><Trash2 size={14} />删除</button>}</div></td>
       </tr>)}</tbody>
     </table></div>}
   </section>;
 }
 
-function Quotes({ data, openCreate, convert }) {
+function Quotes({ data, openCreate, openEdit, openDelete, convert, canDelete }) {
   return <section className="panel">
     <PanelHead eyebrow="QUOTATIONS" title={`${data?.length || 0} 份报价`} action={<button className="primary" onClick={openCreate}><Plus size={16} />建立报价</button>} />
     {!data ? <Loading /> : <div className="table-wrap"><table>
@@ -281,21 +282,22 @@ function Quotes({ data, openCreate, convert }) {
       <tbody>{data.map((quote) => <tr key={quote.id}>
         <td><strong>{quote.quoteNumber}</strong><small>{quote.owner.name}</small></td><td>{quote.customer.name}</td>
         <td>{quote.items.length}</td><td className="money">{money(quote.totalCents)}</td><td>{date(quote.validUntil)}</td>
-        <td><Badge value={quote.status} /></td><td>{quote.status !== "ACCEPTED" && <button className="text-button" onClick={() => convert(quote)}>转为订单</button>}</td>
+        <td><Badge value={quote.status} /></td><td><div className="row-actions">{quote.status !== "ACCEPTED" && <button type="button" className="promote-action" onClick={() => convert(quote)}>转为订单</button>}<button type="button" onClick={() => openEdit(quote)}><Pencil size={14} />编辑</button>{canDelete && <button type="button" className="delete-action" onClick={() => openDelete(quote)}><Trash2 size={14} />删除</button>}</div></td>
       </tr>)}</tbody>
     </table></div>}
   </section>;
 }
 
-function Orders({ data }) {
+function Orders({ data, openEdit, openDelete, canDelete }) {
   return <section className="panel">
     <PanelHead eyebrow="SALES ORDERS" title={`${data?.length || 0} 张订单`} />
     {!data ? <Loading /> : data.length ? <div className="table-wrap"><table>
-      <thead><tr><th>订单编号</th><th>客户</th><th>金额</th><th>付款</th><th>交付</th><th>状态</th><th>日期</th></tr></thead>
+      <thead><tr><th>订单编号</th><th>客户</th><th>金额</th><th>付款</th><th>交付</th><th>状态</th><th>日期</th><th>操作</th></tr></thead>
       <tbody>{data.map((order) => <tr key={order.id}>
         <td><strong>{order.orderNumber}</strong><small>{order.owner.name}</small></td><td>{order.customer.name}</td>
         <td className="money">{money(order.totalCents)}</td><td><Badge value={order.paymentStatus} /></td>
         <td>{statusText[order.fulfillmentStatus] || order.fulfillmentStatus}</td><td><Badge value={order.status} /></td><td>{date(order.createdAt)}</td>
+        <td><div className="row-actions"><button type="button" onClick={() => openEdit(order)}><Pencil size={14} />编辑</button>{canDelete && <button type="button" className="delete-action" onClick={() => openDelete(order)}><Trash2 size={14} />删除</button>}</div></td>
       </tr>)}</tbody>
     </table></div> : <Empty text="报价获接受后，可转换成正式订单" />}
   </section>;
@@ -331,12 +333,20 @@ function FormActions({ onClose, busy, label = "保存资料" }) {
   return <div className="form-actions"><button type="button" className="secondary" onClick={onClose}>取消</button><button className="primary" disabled={busy}>{busy ? "正在保存…" : label}</button></div>;
 }
 
-function CreateForm({ type, context, product, onClose, onSaved }) {
+function CreateForm({ type, context, product, record, currentUserId, onClose, onSaved }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [imagePreview, setImagePreview] = useState(product?.coverImage || "");
   const isEditingProduct = type === "product" && Boolean(product);
-  const titles = { product: isEditingProduct ? "编辑产品" : "新增产品", customer: "新增客户", user: "新增用户", inventory: "收货入库", quote: "建立报价" };
+  const isEditingRecord = Boolean(record);
+  const titles = {
+    product: isEditingProduct ? "编辑产品" : "新增产品",
+    customer: isEditingRecord ? "编辑客户" : "新增客户",
+    user: isEditingRecord ? "编辑用户" : "新增用户",
+    inventory: "收货入库",
+    quote: isEditingRecord ? "编辑报价" : "建立报价",
+    order: "编辑订单"
+  };
 
   useEffect(() => () => {
     if (imagePreview.startsWith("blob:")) URL.revokeObjectURL(imagePreview);
@@ -362,31 +372,39 @@ function CreateForm({ type, context, product, onClose, onSaved }) {
           featured: f.get("featured") === "on", websiteVisible: f.get("websiteVisible") === "on", coverImage
         }) });
       }
-      if (type === "customer") await api("/api/customers", { method: "POST", body: JSON.stringify({
+      if (type === "customer") await api(isEditingRecord ? `/api/customers/${record.id}` : "/api/customers", { method: isEditingRecord ? "PATCH" : "POST", body: JSON.stringify({
         type: f.get("customerType"), name: f.get("name"), companyName: f.get("companyName"),
         email: f.get("email"), phone: f.get("phone"), whatsapp: f.get("whatsapp"),
         preferredContact: f.get("preferredContact"), notes: f.get("notes")
       }) });
-      if (type === "user") await api("/api/users", { method: "POST", body: JSON.stringify({
-        name: f.get("name"), email: f.get("email"), password: f.get("password"), role: f.get("role")
-      }) });
+      if (type === "user") {
+        const userPayload = { name: f.get("name"), email: f.get("email"), role: f.get("role"), active: f.get("active") !== "false" };
+        if (!isEditingRecord) userPayload.password = f.get("password");
+        await api(isEditingRecord ? `/api/users/${record.id}` : "/api/users", { method: isEditingRecord ? "PATCH" : "POST", body: JSON.stringify(userPayload) });
+      }
       if (type === "inventory") await api("/api/inventory", { method: "POST", body: JSON.stringify({
         productId: f.get("productId"), serialNumber: f.get("serialNumber"), locationId: f.get("locationId"),
         acquisitionCostCents: Math.round(Number(f.get("cost")) * 100), sellingPriceCents: Math.round(Number(f.get("price")) * 100)
       }) });
       if (type === "quote") {
-        const product = context.products.find((item) => item.id === f.get("productId"));
-        await api("/api/quotes", { method: "POST", body: JSON.stringify({
+        const selectedProduct = context.products.find((item) => item.id === f.get("productId")) || record?.items?.[0]?.product;
+        await api(isEditingRecord ? `/api/quotes/${record.id}` : "/api/quotes", { method: isEditingRecord ? "PATCH" : "POST", body: JSON.stringify({
           customerId: f.get("customerId"), validUntil: f.get("validUntil"), notes: f.get("notes"),
+          status: f.get("status") || undefined,
           discountCents: Math.round(Number(f.get("discount") || 0) * 100),
-          items: [{ productId: product.id, description: `${product.brand} ${product.model}`, quantity: 1, unitPriceCents: Math.round(Number(f.get("price")) * 100), discountCents: 0 }]
+          items: [{ productId: selectedProduct.id, description: `${selectedProduct.brand} ${selectedProduct.model}`, quantity: 1, unitPriceCents: Math.round(Number(f.get("price")) * 100), discountCents: 0 }]
         }) });
       }
+      if (type === "order") await api(`/api/orders/${record.id}`, { method: "PATCH", body: JSON.stringify({
+        customerId: f.get("customerId"), status: f.get("status"), paymentStatus: f.get("paymentStatus"),
+        fulfillmentStatus: f.get("fulfillmentStatus"), depositCents: Math.round(Number(f.get("deposit") || 0) * 100),
+        notes: f.get("notes")
+      }) });
       onSaved();
     } catch (err) { setError(err.message); } finally { setBusy(false); }
   }
 
-  return <Modal title={titles[type]} onClose={onClose} wide={type === "product"}>
+  return <Modal title={titles[type]} onClose={onClose} wide={["product", "quote", "order"].includes(type)}>
     <form className="modal-form" onSubmit={submit}>
       {type === "product" && <>
         <label className={`image-upload ${imagePreview ? "has-image" : ""}`}>
@@ -417,22 +435,25 @@ function CreateForm({ type, context, product, onClose, onSaved }) {
           <label>售价（HKD）<input name="price" type="number" min="0" required defaultValue={product ? product.retailPriceCents / 100 : ""} /></label><label>成本（HKD）<input name="cost" type="number" min="0" required defaultValue={product ? (product.costPriceCents || 0) / 100 : ""} /></label></div>
         <div className="check-row"><label><input type="checkbox" name="featured" defaultChecked={product?.featured || false} />精选产品</label><label><input type="checkbox" name="websiteVisible" defaultChecked={product?.websiteVisible || false} />在网站显示</label></div>
       </>}
-      {type === "customer" && <><div className="form-grid"><label>客户类别<select name="customerType"><option value="INDIVIDUAL">个人</option><option value="COMPANY">公司</option></select></label>
-        <label>客户姓名<input name="name" required /></label><label>公司名称<input name="companyName" /></label><label>电邮<input name="email" type="email" /></label>
-        <label>电话<input name="phone" /></label><label>WhatsApp<input name="whatsapp" /></label><label>首选联络<select name="preferredContact"><option>WHATSAPP</option><option>PHONE</option><option>EMAIL</option></select></label></div>
-        <label>备注<textarea name="notes" rows="3" /></label></>}
-      {type === "user" && <div className="form-grid one"><label>姓名<input name="name" required /></label><label>电邮<input name="email" type="email" required /></label>
-        <label>初始密码<input name="password" type="password" minLength="8" required /></label><label>角色<select name="role"><option value="SALES">销售顾问</option><option value="INVENTORY">库存管理</option><option value="EDITOR">内容编辑</option><option value="ADMIN">管理员</option></select></label></div>}
+      {type === "customer" && <><div className="form-grid"><label>客户类别<select name="customerType" defaultValue={record?.type || "INDIVIDUAL"}><option value="INDIVIDUAL">个人</option><option value="COMPANY">公司</option></select></label>
+        <label>客户姓名<input name="name" required defaultValue={record?.name || ""} /></label><label>公司名称<input name="companyName" defaultValue={record?.companyName || ""} /></label><label>电邮<input name="email" type="email" defaultValue={record?.email || ""} /></label>
+        <label>电话<input name="phone" defaultValue={record?.phone || ""} /></label><label>WhatsApp<input name="whatsapp" defaultValue={record?.whatsapp || ""} /></label><label>首选联络<select name="preferredContact" defaultValue={record?.preferredContact || "WHATSAPP"}><option>WHATSAPP</option><option>PHONE</option><option>EMAIL</option></select></label></div>
+        <label>备注<textarea name="notes" rows="3" defaultValue={record?.notes || ""} /></label></>}
+      {type === "user" && <div className="form-grid one"><label>姓名<input name="name" required defaultValue={record?.name || ""} /></label><label>电邮<input name="email" type="email" required defaultValue={record?.email || ""} /></label>
+        {!isEditingRecord && <label>初始密码<input name="password" type="password" minLength="8" required /></label>}<label>角色<select name="role" defaultValue={record?.role || "SALES"}><option value="SALES">销售顾问</option><option value="INVENTORY">库存管理</option><option value="EDITOR">内容编辑</option><option value="ADMIN">管理员</option></select></label>
+        {isEditingRecord && record.id !== currentUserId && <label>账号状态<select name="active" defaultValue={String(record.active)}><option value="true">启用</option><option value="false">停用</option></select></label>}
+        {isEditingRecord && record.id === currentUserId && <p className="field-note">当前登录账号不能停用或删除。</p>}</div>}
       {type === "inventory" && <div className="form-grid one"><label>产品<select name="productId">{context.products.map((p) => <option key={p.id} value={p.id}>{p.sku} · {p.displayName}</option>)}</select></label>
         <label>腕表序号<input name="serialNumber" required /></label><label>存放位置<select name="locationId">{context.locations.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}</select></label>
         <label>采购成本（HKD）<input name="cost" type="number" min="0" required /></label><label>建议售价（HKD）<input name="price" type="number" min="0" required /></label></div>}
-      {type === "quote" && <QuoteFields context={context} />}
-      {error && <p className="form-error">{error}</p>}<FormActions onClose={onClose} busy={busy} label={type === "quote" ? "建立报价" : isEditingProduct ? "保存修改" : "保存资料"} />
+      {type === "quote" && <QuoteFields context={context} quote={record} />}
+      {type === "order" && <OrderFields context={context} order={record} />}
+      {error && <p className="form-error">{error}</p>}<FormActions onClose={onClose} busy={busy} label={type === "quote" && !isEditingRecord ? "建立报价" : isEditingProduct || isEditingRecord ? "保存修改" : "保存资料"} />
     </form>
   </Modal>;
 }
 
-function ProductDeleteDialog({ product, onClose, onDeleted }) {
+function DeleteDialog({ kind, record, onClose, onDeleted }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -440,7 +461,8 @@ function ProductDeleteDialog({ product, onClose, onDeleted }) {
     setBusy(true);
     setError("");
     try {
-      await api(`/api/products/${product.id}`, { method: "DELETE" });
+      const endpoint = kind === "product" ? "products" : kind === "customer" ? "customers" : kind === "user" ? "users" : kind === "quote" ? "quotes" : "orders";
+      await api(`/api/${endpoint}/${record.id}`, { method: "DELETE" });
       onDeleted();
     } catch (err) {
       setError(err.message);
@@ -448,25 +470,50 @@ function ProductDeleteDialog({ product, onClose, onDeleted }) {
     }
   }
 
-  return <Modal title="删除产品" onClose={onClose}>
+  const config = {
+    product: { title: "删除产品", name: record.displayName, detail: `${record.sku} · ${record.brand} ${record.model}`, description: "产品将从资料库列表及网站隐藏。相关库存、报价、订单与稽核记录会安全保留。" },
+    customer: { title: "删除客户", name: record.name, detail: record.customerNumber, description: "客户会从现有列表隐藏，过往报价、订单及联络稽核记录会保留。" },
+    user: { title: "删除用户", name: record.name, detail: record.email, description: "用户账号会立即停用并从列表隐藏，过往操作与负责的交易记录会保留。" },
+    quote: { title: "删除报价", name: record.quoteNumber, detail: `${record.customer.name} · ${money(record.totalCents)}`, description: "报价会标记为已取消并从列表隐藏，相关订单及稽核记录不会受影响。" },
+    order: { title: "删除订单", name: record.orderNumber, detail: `${record.customer.name} · ${money(record.totalCents)}`, description: "订单会标记为已取消并从列表隐藏，付款、交付及稽核记录会保留。" }
+  }[kind];
+
+  return <Modal title={config.title} onClose={onClose}>
     <div className="confirm-dialog">
       <span className="warning-icon"><AlertTriangle size={23} /></span>
-      <div><h3>确认删除 {product.displayName}？</h3><p>产品将从资料库列表及网站隐藏。相关库存、报价、订单与稽核记录会安全保留。</p><small>{product.sku} · {product.brand} {product.model}</small></div>
+      <div><h3>确认删除 {config.name}？</h3><p>{config.description}</p><small>{config.detail}</small></div>
     </div>
     {error && <p className="form-error confirm-error">{error}</p>}
     <div className="confirm-actions"><button type="button" className="secondary" onClick={onClose}>取消</button><button type="button" className="danger" disabled={busy} onClick={removeProduct}>{busy ? "正在删除…" : "确认删除"}</button></div>
   </Modal>;
 }
 
-function QuoteFields({ context }) {
-  const [productId, setProductId] = useState(context.products[0]?.id || "");
-  const product = context.products.find((item) => item.id === productId);
-  const valid = new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10);
-  return <><div className="form-grid one"><label>客户<select name="customerId">{context.customers.map((c) => <option key={c.id} value={c.id}>{c.customerNumber} · {c.name}</option>)}</select></label>
-    <label>腕表<select name="productId" value={productId} onChange={(e) => setProductId(e.target.value)}>{context.products.map((p) => <option key={p.id} value={p.id}>{p.sku} · {p.displayName}</option>)}</select></label>
-    <label>报价金额（HKD）<input name="price" type="number" min="0" defaultValue={(product?.retailPriceCents || 0) / 100} key={productId} required /></label>
-    <label>整单折扣（HKD）<input name="discount" type="number" min="0" defaultValue="0" /></label><label>有效期<input name="validUntil" type="date" defaultValue={valid} /></label></div>
-    <label>报价备注<textarea name="notes" rows="3" placeholder="付款安排、交付方式或其他条款" /></label></>;
+function QuoteFields({ context, quote }) {
+  const quotedProduct = quote?.items?.[0]?.product;
+  const products = quotedProduct && !context.products.some((item) => item.id === quotedProduct.id) ? [quotedProduct, ...context.products] : context.products;
+  const customers = quote?.customer && !context.customers.some((item) => item.id === quote.customer.id) ? [quote.customer, ...context.customers] : context.customers;
+  const [productId, setProductId] = useState(quote?.items?.[0]?.productId || products[0]?.id || "");
+  const selectedProduct = products.find((item) => item.id === productId);
+  const isOriginalProduct = quote?.items?.[0]?.productId === productId;
+  const price = isOriginalProduct ? quote.items[0].unitPriceCents : selectedProduct?.retailPriceCents || 0;
+  const valid = quote?.validUntil ? new Date(quote.validUntil).toISOString().slice(0, 10) : new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10);
+  return <><div className="form-grid"><label>客户<select name="customerId" defaultValue={quote?.customerId || customers[0]?.id}>{customers.map((c) => <option key={c.id} value={c.id}>{c.customerNumber} · {c.name}{c.deletedAt ? "（已删除）" : ""}</option>)}</select></label>
+    <label>腕表<select name="productId" value={productId} onChange={(e) => setProductId(e.target.value)}>{products.map((p) => <option key={p.id} value={p.id}>{p.sku} · {p.displayName}</option>)}</select></label>
+    <label>报价金额（HKD）<input name="price" type="number" min="0" defaultValue={price / 100} key={`${productId}-${price}`} required /></label>
+    <label>整单折扣（HKD）<input name="discount" type="number" min="0" defaultValue={(quote?.discountCents || 0) / 100} /></label><label>有效期<input name="validUntil" type="date" defaultValue={valid} /></label>
+    {quote && <label>报价状态<select name="status" defaultValue={quote.status}><option value="DRAFT">草稿</option><option value="SENT">已发送</option><option value="ACCEPTED">已接受</option><option value="EXPIRED">已过期</option><option value="CANCELLED">已取消</option></select></label>}</div>
+    <label>报价备注<textarea name="notes" rows="3" placeholder="付款安排、交付方式或其他条款" defaultValue={quote?.notes || ""} /></label></>;
+}
+
+function OrderFields({ context, order }) {
+  const customers = !context.customers.some((item) => item.id === order.customer.id) ? [order.customer, ...context.customers] : context.customers;
+  return <><div className="document-summary"><div><span>订单总额</span><strong>{money(order.totalCents)}</strong></div><div><span>当前尚欠</span><strong>{money(order.balanceCents)}</strong></div><div><span>订单项目</span><strong>{order.items.length}</strong></div></div>
+    <div className="form-grid"><label>客户<select name="customerId" defaultValue={order.customerId}>{customers.map((customer) => <option key={customer.id} value={customer.id}>{customer.customerNumber} · {customer.name}{customer.deletedAt ? "（已删除）" : ""}</option>)}</select></label>
+      <label>订单状态<select name="status" defaultValue={order.status}><option value="DRAFT">草稿</option><option value="CONFIRMED">已确认</option><option value="COMPLETED">已完成</option><option value="CANCELLED">已取消</option></select></label>
+      <label>付款状态<select name="paymentStatus" defaultValue={order.paymentStatus}><option value="UNPAID">未付款</option><option value="PARTIAL">部分付款</option><option value="PAID">已付款</option><option value="REFUNDED">已退款</option></select></label>
+      <label>交付状态<select name="fulfillmentStatus" defaultValue={order.fulfillmentStatus}><option value="UNFULFILLED">待安排</option><option value="RESERVED">已预留</option><option value="DELIVERED">已交付</option></select></label>
+      <label>已收金额（HKD）<input name="deposit" type="number" min="0" max={order.totalCents / 100} defaultValue={order.depositCents / 100} required /></label></div>
+    <label>订单备注<textarea name="notes" rows="3" defaultValue={order.notes || ""} placeholder="付款、交付或售后安排" /></label></>;
 }
 
 function PageEditor({ page, onClose, onSaved }) {
@@ -529,9 +576,16 @@ export default function App() {
     setContext(next); setModal(type);
   }
 
-  async function toggleUser(account) {
-    await api(`/api/users/${account.id}`, { method: "PATCH", body: JSON.stringify({ active: !account.active }) });
-    setNotice(account.active ? "账号已停用" : "账号已启用"); load();
+  async function openEdit(type, record) {
+    const next = {};
+    if (type === "quote") {
+      const [products, customers] = await Promise.all([api("/api/products"), api("/api/customers")]);
+      next.products = products.products;
+      next.customers = customers.customers;
+    }
+    if (type === "order") next.customers = (await api("/api/customers")).customers;
+    setContext(next);
+    setModal({ type: `${type}-edit`, record });
   }
 
   async function changeStatus(unit, status) {
@@ -554,10 +608,10 @@ export default function App() {
   const content = useMemo(() => {
     if (current === "dashboard") return <Dashboard data={viewData} />;
     if (current === "products") return <Products data={viewData} openCreate={() => open("product")} openEdit={(product) => setModal({ type: "product-edit", product })} openDelete={(product) => setModal({ type: "product-delete", product })} canDelete={user.role === "ADMIN"} />;
-    if (current === "customers") return <Customers data={viewData} openCreate={() => open("customer")} />;
-    if (current === "users") return <Users data={viewData} openCreate={() => open("user")} onToggle={toggleUser} />;
-    if (current === "quotes") return <Quotes data={viewData} openCreate={() => open("quote")} convert={convert} />;
-    if (current === "orders") return <Orders data={viewData} />;
+    if (current === "customers") return <Customers data={viewData} openCreate={() => open("customer")} openEdit={(record) => openEdit("customer", record)} openDelete={(record) => setModal({ type: "customer-delete", record })} canDelete={user.role === "ADMIN"} />;
+    if (current === "users") return <Users data={viewData} openCreate={() => open("user")} openEdit={(record) => openEdit("user", record)} openDelete={(record) => setModal({ type: "user-delete", record })} currentUserId={user.id} />;
+    if (current === "quotes") return <Quotes data={viewData} openCreate={() => open("quote")} openEdit={(record) => openEdit("quote", record)} openDelete={(record) => setModal({ type: "quote-delete", record })} convert={convert} canDelete={user.role === "ADMIN"} />;
+    if (current === "orders") return <Orders data={viewData} openEdit={(record) => openEdit("order", record)} openDelete={(record) => setModal({ type: "order-delete", record })} canDelete={user.role === "ADMIN"} />;
     if (current === "inventory") return <Inventory data={viewData} openCreate={() => open("inventory")} changeStatus={changeStatus} />;
     if (current === "pages") return <Pages data={viewData} openEdit={(page) => setModal({ type: "page", page })} />;
   }, [current, viewData]);
@@ -581,7 +635,9 @@ export default function App() {
     {notice && <button className="toast" onClick={() => setNotice("")}>{notice}<X size={14} /></button>}
     {typeof modal === "string" && <CreateForm type={modal} context={context} onClose={() => setModal(null)} onSaved={() => { setModal(null); setNotice("资料已保存"); load(); }} />}
     {modal?.type === "product-edit" && <CreateForm type="product" product={modal.product} context={context} onClose={() => setModal(null)} onSaved={() => { setModal(null); setNotice("产品已更新"); load(); }} />}
-    {modal?.type === "product-delete" && <ProductDeleteDialog product={modal.product} onClose={() => setModal(null)} onDeleted={() => { setModal(null); setNotice("产品已删除"); load(); }} />}
+    {modal?.type === "product-delete" && <DeleteDialog kind="product" record={modal.product} onClose={() => setModal(null)} onDeleted={() => { setModal(null); setNotice("产品已删除"); load(); }} />}
+    {["customer", "user", "quote", "order"].map((kind) => modal?.type === `${kind}-edit` && <CreateForm key={kind} type={kind} record={modal.record} currentUserId={user.id} context={context} onClose={() => setModal(null)} onSaved={() => { setModal(null); setNotice("资料已更新"); load(); }} />)}
+    {["customer", "user", "quote", "order"].map((kind) => modal?.type === `${kind}-delete` && <DeleteDialog key={kind} kind={kind} record={modal.record} onClose={() => setModal(null)} onDeleted={() => { setModal(null); setNotice("资料已删除"); load(); }} />)}
     {modal?.type === "page" && <PageEditor page={modal.page} onClose={() => setModal(null)} onSaved={() => { setModal(null); setNotice("页面已更新"); load(); }} />}
   </div>;
 }

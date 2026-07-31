@@ -89,6 +89,32 @@ const customerInput = z.object({
   notes: z.string().optional().nullable()
 });
 
+const quoteInput = z.object({
+  customerId: z.string(),
+  status: z.enum(["DRAFT", "SENT", "ACCEPTED", "EXPIRED", "CANCELLED"]).optional(),
+  validUntil: z.string().optional().nullable(),
+  discountCents: z.number().int().nonnegative().default(0),
+  notes: z.string().optional().nullable(),
+  items: z.array(z.object({
+    productId: z.string().optional().nullable(),
+    inventoryUnitId: z.string().optional().nullable(),
+    description: z.string(),
+    quantity: z.number().int().positive().default(1),
+    unitPriceCents: z.number().int().nonnegative(),
+    discountCents: z.number().int().nonnegative().default(0)
+  })).min(1)
+});
+
+function quoteTotals(input: z.infer<typeof quoteInput>) {
+  const items = input.items.map((item) => ({
+    ...item,
+    lineTotalCents: item.quantity * item.unitPriceCents - item.discountCents
+  }));
+  const subtotalCents = items.reduce((sum, item) => sum + item.quantity * item.unitPriceCents, 0);
+  const totalCents = items.reduce((sum, item) => sum + item.lineTotalCents, 0) - input.discountCents;
+  return { items, subtotalCents, totalCents };
+}
+
 app.get("/api/health", (_req, res) => {
   res.json({ status: "ok", service: "Timing Service Admin API" });
 });
@@ -112,7 +138,7 @@ app.post(
 app.post("/api/auth/login", asyncRoute(async (req, res) => {
   const input = z.object({ email: z.string().email(), password: z.string().min(6) }).parse(req.body);
   const user = await prisma.user.findUnique({ where: { email: input.email.toLowerCase() } });
-  if (!user || !user.active || !(await bcrypt.compare(input.password, user.passwordHash))) {
+  if (!user || !user.active || user.deletedAt || !(await bcrypt.compare(input.password, user.passwordHash))) {
     return res.status(401).json({ error: "电邮或密码不正确" });
   }
   const token = createToken({ sub: user.id, role: user.role, email: user.email });
@@ -134,16 +160,16 @@ app.get("/api/auth/me", requireAuth, asyncRoute(async (req: AuthedRequest, res) 
 app.get("/api/dashboard", requireAuth, asyncRoute(async (_req, res) => {
   const [products, customers, stock, quotes, orders, lowStockProducts, recentOrders] = await Promise.all([
     prisma.product.count({ where: { status: "ACTIVE" } }),
-    prisma.customer.count(),
+    prisma.customer.count({ where: { deletedAt: null } }),
     prisma.inventoryUnit.count({ where: { status: "IN_STOCK" } }),
-    prisma.quote.count({ where: { status: { in: ["DRAFT", "SENT"] } } }),
-    prisma.order.count({ where: { status: { in: ["DRAFT", "CONFIRMED"] } } }),
+    prisma.quote.count({ where: { deletedAt: null, status: { in: ["DRAFT", "SENT"] } } }),
+    prisma.order.count({ where: { deletedAt: null, status: { in: ["DRAFT", "CONFIRMED"] } } }),
     prisma.product.findMany({
       where: { status: "ACTIVE" },
       include: { inventoryUnits: { where: { status: "IN_STOCK" } } },
       take: 8
     }),
-    prisma.order.findMany({ include: { customer: true }, orderBy: { createdAt: "desc" }, take: 5 })
+    prisma.order.findMany({ where: { deletedAt: null }, include: { customer: true }, orderBy: { createdAt: "desc" }, take: 5 })
   ]);
   res.json({
     metrics: { products, customers, stock, quotes, orders },
@@ -205,7 +231,15 @@ app.delete("/api/products/:id", requireAuth, requireRole("ADMIN"), asyncRoute(as
 
 app.get("/api/customers", requireAuth, asyncRoute(async (_req, res) => {
   const customers = await prisma.customer.findMany({
-    include: { _count: { select: { quotes: true, orders: true } } },
+    where: { deletedAt: null },
+    include: {
+      _count: {
+        select: {
+          quotes: { where: { deletedAt: null } },
+          orders: { where: { deletedAt: null } }
+        }
+      }
+    },
     orderBy: { updatedAt: "desc" }
   });
   res.json({ customers });
@@ -219,8 +253,27 @@ app.post("/api/customers", requireAuth, requireRole("ADMIN", "SALES"), asyncRout
   res.status(201).json({ customer });
 }));
 
+app.patch("/api/customers/:id", requireAuth, requireRole("ADMIN", "SALES"), asyncRoute(async (req: AuthedRequest, res) => {
+  const customer = await prisma.customer.update({
+    where: { id: String(req.params.id) },
+    data: customerInput.partial().parse(req.body)
+  });
+  await prisma.auditLog.create({ data: { userId: req.user!.sub, action: "UPDATE", entityType: "Customer", entityId: customer.id } });
+  res.json({ customer });
+}));
+
+app.delete("/api/customers/:id", requireAuth, requireRole("ADMIN"), asyncRoute(async (req: AuthedRequest, res) => {
+  const customer = await prisma.customer.update({
+    where: { id: String(req.params.id) },
+    data: { deletedAt: new Date() }
+  });
+  await prisma.auditLog.create({ data: { userId: req.user!.sub, action: "DELETE", entityType: "Customer", entityId: customer.id, metadata: { customerNumber: customer.customerNumber, name: customer.name } } });
+  res.json({ ok: true });
+}));
+
 app.get("/api/users", requireAuth, requireRole("ADMIN"), asyncRoute(async (_req, res) => {
   const users = await prisma.user.findMany({
+    where: { deletedAt: null },
     select: { id: true, name: true, email: true, role: true, active: true, lastLoginAt: true, createdAt: true },
     orderBy: { createdAt: "asc" }
   });
@@ -244,12 +297,27 @@ app.post("/api/users", requireAuth, requireRole("ADMIN"), asyncRoute(async (req:
 app.patch("/api/users/:id", requireAuth, requireRole("ADMIN"), asyncRoute(async (req: AuthedRequest, res) => {
   const input = z.object({
     name: z.string().min(1).optional(),
+    email: z.string().email().optional(),
     role: z.enum(["ADMIN", "SALES", "INVENTORY", "EDITOR"]).optional(),
     active: z.boolean().optional()
   }).parse(req.body);
-  const user = await prisma.user.update({ where: { id: String(req.params.id) }, data: input });
+  if (String(req.params.id) === req.user!.sub && input.active === false) {
+    return res.status(400).json({ error: "不能停用当前登录账号" });
+  }
+  const user = await prisma.user.update({
+    where: { id: String(req.params.id) },
+    data: { ...input, email: input.email?.toLowerCase() }
+  });
   await prisma.auditLog.create({ data: { userId: req.user!.sub, action: "UPDATE", entityType: "User", entityId: user.id } });
   res.json({ user: { id: user.id, name: user.name, email: user.email, role: user.role, active: user.active } });
+}));
+
+app.delete("/api/users/:id", requireAuth, requireRole("ADMIN"), asyncRoute(async (req: AuthedRequest, res) => {
+  const id = String(req.params.id);
+  if (id === req.user!.sub) return res.status(400).json({ error: "不能删除当前登录账号" });
+  const user = await prisma.user.update({ where: { id }, data: { active: false, deletedAt: new Date() } });
+  await prisma.auditLog.create({ data: { userId: req.user!.sub, action: "DELETE", entityType: "User", entityId: user.id, metadata: { email: user.email, name: user.name } } });
+  res.json({ ok: true });
 }));
 
 app.get("/api/inventory", requireAuth, asyncRoute(async (_req, res) => {
@@ -308,30 +376,17 @@ app.patch("/api/inventory/:id/status", requireAuth, requireRole("ADMIN", "INVENT
 
 app.get("/api/quotes", requireAuth, asyncRoute(async (_req, res) => {
   const quotes = await prisma.quote.findMany({
-    include: { customer: true, owner: { select: { name: true } }, items: true },
+    where: { deletedAt: null },
+    include: { customer: true, owner: { select: { name: true } }, items: { include: { product: true } } },
     orderBy: { createdAt: "desc" }
   });
   res.json({ quotes });
 }));
 
 app.post("/api/quotes", requireAuth, requireRole("ADMIN", "SALES"), asyncRoute(async (req: AuthedRequest, res) => {
-  const input = z.object({
-    customerId: z.string(),
-    validUntil: z.string().optional().nullable(),
-    discountCents: z.number().int().nonnegative().default(0),
-    notes: z.string().optional().nullable(),
-    items: z.array(z.object({
-      productId: z.string().optional().nullable(),
-      inventoryUnitId: z.string().optional().nullable(),
-      description: z.string(),
-      quantity: z.number().int().positive().default(1),
-      unitPriceCents: z.number().int().nonnegative(),
-      discountCents: z.number().int().nonnegative().default(0)
-    })).min(1)
-  }).parse(req.body);
-  const items = input.items.map((item) => ({ ...item, lineTotalCents: item.quantity * item.unitPriceCents - item.discountCents }));
-  const subtotalCents = items.reduce((sum, item) => sum + item.quantity * item.unitPriceCents, 0);
-  const totalCents = items.reduce((sum, item) => sum + item.lineTotalCents, 0) - input.discountCents;
+  const input = quoteInput.parse(req.body);
+  const { items, subtotalCents, totalCents } = quoteTotals(input);
+  if (totalCents < 0) return res.status(400).json({ error: "折扣不能高于报价金额" });
   const quote = await prisma.quote.create({
     data: {
       quoteNumber: await nextQuoteNumber(),
@@ -349,8 +404,39 @@ app.post("/api/quotes", requireAuth, requireRole("ADMIN", "SALES"), asyncRoute(a
   res.status(201).json({ quote });
 }));
 
+app.patch("/api/quotes/:id", requireAuth, requireRole("ADMIN", "SALES"), asyncRoute(async (req: AuthedRequest, res) => {
+  const input = quoteInput.parse(req.body);
+  const { items, subtotalCents, totalCents } = quoteTotals(input);
+  if (totalCents < 0) return res.status(400).json({ error: "折扣不能高于报价金额" });
+  const quote = await prisma.quote.update({
+    where: { id: String(req.params.id) },
+    data: {
+      customerId: input.customerId,
+      status: input.status,
+      validUntil: input.validUntil ? new Date(input.validUntil) : null,
+      discountCents: input.discountCents,
+      subtotalCents,
+      totalCents,
+      notes: input.notes,
+      items: { deleteMany: {}, create: items }
+    },
+    include: { items: true, customer: true }
+  });
+  await prisma.auditLog.create({ data: { userId: req.user!.sub, action: "UPDATE", entityType: "Quote", entityId: quote.id } });
+  res.json({ quote });
+}));
+
+app.delete("/api/quotes/:id", requireAuth, requireRole("ADMIN"), asyncRoute(async (req: AuthedRequest, res) => {
+  const quote = await prisma.quote.update({
+    where: { id: String(req.params.id) },
+    data: { deletedAt: new Date(), status: "CANCELLED" }
+  });
+  await prisma.auditLog.create({ data: { userId: req.user!.sub, action: "DELETE", entityType: "Quote", entityId: quote.id, metadata: { quoteNumber: quote.quoteNumber } } });
+  res.json({ ok: true });
+}));
+
 app.post("/api/quotes/:id/convert", requireAuth, requireRole("ADMIN", "SALES"), asyncRoute(async (req: AuthedRequest, res) => {
-  const quote = await prisma.quote.findUniqueOrThrow({ where: { id: String(req.params.id) }, include: { items: true } });
+  const quote = await prisma.quote.findFirstOrThrow({ where: { id: String(req.params.id), deletedAt: null }, include: { items: true } });
   const order = await prisma.order.create({
     data: {
       orderNumber: await nextOrderNumber(),
@@ -381,10 +467,39 @@ app.post("/api/quotes/:id/convert", requireAuth, requireRole("ADMIN", "SALES"), 
 
 app.get("/api/orders", requireAuth, asyncRoute(async (_req, res) => {
   const orders = await prisma.order.findMany({
+    where: { deletedAt: null },
     include: { customer: true, owner: { select: { name: true } }, items: true },
     orderBy: { createdAt: "desc" }
   });
   res.json({ orders });
+}));
+
+app.patch("/api/orders/:id", requireAuth, requireRole("ADMIN", "SALES"), asyncRoute(async (req: AuthedRequest, res) => {
+  const input = z.object({
+    customerId: z.string(),
+    status: z.enum(["DRAFT", "CONFIRMED", "COMPLETED", "CANCELLED"]),
+    paymentStatus: z.enum(["UNPAID", "PARTIAL", "PAID", "REFUNDED"]),
+    fulfillmentStatus: z.enum(["UNFULFILLED", "RESERVED", "DELIVERED"]),
+    depositCents: z.number().int().nonnegative(),
+    notes: z.string().optional().nullable()
+  }).parse(req.body);
+  const current = await prisma.order.findUniqueOrThrow({ where: { id: String(req.params.id) } });
+  if (input.depositCents > current.totalCents) return res.status(400).json({ error: "已收金额不能高于订单总额" });
+  const order = await prisma.order.update({
+    where: { id: current.id },
+    data: { ...input, balanceCents: current.totalCents - input.depositCents }
+  });
+  await prisma.auditLog.create({ data: { userId: req.user!.sub, action: "UPDATE", entityType: "Order", entityId: order.id } });
+  res.json({ order });
+}));
+
+app.delete("/api/orders/:id", requireAuth, requireRole("ADMIN"), asyncRoute(async (req: AuthedRequest, res) => {
+  const order = await prisma.order.update({
+    where: { id: String(req.params.id) },
+    data: { deletedAt: new Date(), status: "CANCELLED" }
+  });
+  await prisma.auditLog.create({ data: { userId: req.user!.sub, action: "DELETE", entityType: "Order", entityId: order.id, metadata: { orderNumber: order.orderNumber } } });
+  res.json({ ok: true });
 }));
 
 app.get("/api/pages", requireAuth, asyncRoute(async (_req, res) => {

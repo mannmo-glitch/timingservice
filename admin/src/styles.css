@@ -43,6 +43,7 @@ textarea { resize: vertical; }
 .secondary { background: transparent; border-color: #cfd2c9; color: var(--ink); }
 .full { width: 100%; }
 .form-error { color: var(--red); font-size: 12px; margin: 0; }
+.field-note { margin: 0; padding: 12px 13px; border: 1px solid #ded5be; background: #f7f2e5; color: #7d6735; font-size: 11px; line-height: 1.5; }
 .eyebrow { color: var(--gold-deep); font-size: 10px; font-weight: 700; letter-spacing: .22em; margin: 0; text-transform: uppercase; }
 
 .app-shell { min-height: 100vh; display: grid; grid-template-columns: 252px 1fr; }
@@ -128,6 +129,7 @@ td small { display: block; color: var(--muted); font-size: 9px; margin-top: 4px;
 .row-actions button { border: 1px solid #d1d4cb; background: #fff; color: var(--ink); min-height: 32px; padding: 0 10px; display: inline-flex; align-items: center; gap: 6px; font-size: 10px; }
 .row-actions button:hover { border-color: var(--gold); }
 .row-actions button.delete-action { color: var(--red); }
+.row-actions button.promote-action { border-color: #c9b479; background: #f7f2e5; color: var(--gold-deep); }
 .live-dot { display: inline-block; width: 6px; height: 6px; background: #4d8a69; border-radius: 50%; margin-right: 7px; }
 .live-dot.off { background: #a9ada5; }
 
@@ -175,6 +177,11 @@ td small { display: block; color: var(--muted); font-size: 9px; margin-top: 4px;
 .confirm-actions { border-top: 1px solid var(--line); padding: 18px 27px 24px; display: flex; justify-content: flex-end; gap: 10px; }
 .danger { border: 1px solid var(--red); min-height: 42px; padding: 0 17px; background: var(--red); color: #fff; font-weight: 600; font-size: 12px; }
 .danger:disabled { opacity: .55; cursor: wait; }
+.document-summary { display: grid; grid-template-columns: repeat(3, 1fr); border: 1px solid var(--line); background: #f3f3ee; }
+.document-summary > div { padding: 17px 18px; border-right: 1px solid var(--line); display: grid; gap: 6px; }
+.document-summary > div:last-child { border-right: 0; }
+.document-summary span { color: var(--muted); font-size: 9px; letter-spacing: .1em; }
+.document-summary strong { font-family: "Cormorant Garamond", serif; font-size: 22px; }
 .section-editor { display: grid; gap: 13px; }
 .section-editor fieldset { border: 1px solid var(--line); padding: 18px; display: grid; grid-template-columns: 1fr 1.5fr; gap: 15px; }
 .section-editor legend { color: var(--gold-deep); font-size: 9px; letter-spacing: .15em; padding: 0 7px; }
@@ -210,6 +217,9 @@ td small { display: block; color: var(--muted); font-size: 9px; margin-top: 4px;
   .product-toolbar > .primary { align-self: flex-start; order: -1; margin-bottom: 20px; }
   .filter-tabs { gap: 24px; margin-top: 13px; }
   .form-grid, .section-editor fieldset { grid-template-columns: 1fr; }
+  .document-summary { grid-template-columns: 1fr; }
+  .document-summary > div { border-right: 0; border-bottom: 1px solid var(--line); }
+  .document-summary > div:last-child { border-bottom: 0; }
 }
 
 @media (max-width: 480px) {

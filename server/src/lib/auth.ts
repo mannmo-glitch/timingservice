@@ -40,7 +40,7 @@ export async function requireAuth(req: AuthedRequest, res: Response, next: NextF
     const token = readCookie(req, "timing_admin");
     if (!token) return res.status(401).json({ error: "请先登录" });
     const payload = jwt.verify(token, config.jwtSecret) as TokenPayload;
-    const user = await prisma.user.findFirst({ where: { id: payload.sub, active: true } });
+    const user = await prisma.user.findFirst({ where: { id: payload.sub, active: true, deletedAt: null } });
     if (!user) return res.status(401).json({ error: "账号已停用" });
     req.user = payload;
     next();
