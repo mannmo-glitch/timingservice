@@ -119,11 +119,11 @@ function Login({ onLogin }) {
           <p className="muted">请输入已授权的员工账号。</p>
           <form onSubmit={submit}>
             <label>电邮地址<input name="email" type="email" defaultValue="admin@timingservice.hk" required /></label>
-            <label>密码<input name="password" type="password" defaultValue="TimingAdmin!2026" required /></label>
+            <label>密码<input name="password" type="password" autoComplete="current-password" required /></label>
             {error && <p className="form-error">{error}</p>}
             <button className="primary full" disabled={busy}>{busy ? "正在登录…" : "进入后台"}<ChevronRight size={16} /></button>
           </form>
-          <p className="secure-note">本地开发账号 · 正式上线前会强制更换密码</p>
+          <p className="secure-note">安全管理账号 · 登录资料请妥善保管</p>
         </div>
       </section>
     </main>

@@ -6,8 +6,8 @@ import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { z } from "zod";
-import { config } from "./config";
-import { prisma } from "./lib/prisma";
+import { config } from "./config.js";
+import { prisma } from "./lib/prisma.js";
 import {
   clearAuthCookie,
   createToken,
@@ -15,9 +15,9 @@ import {
   requireRole,
   setAuthCookie,
   type AuthedRequest
-} from "./lib/auth";
-import { nextCustomerNumber, nextOrderNumber, nextQuoteNumber } from "./lib/numbers";
-import { supabaseAdmin, supabaseAuth, supabaseConfigured } from "./lib/supabase";
+} from "./lib/auth.js";
+import { nextCustomerNumber, nextOrderNumber, nextQuoteNumber } from "./lib/numbers.js";
+import { supabaseAdmin, supabaseAuth, supabaseConfigured } from "./lib/supabase.js";
 
 const app = express();
 const uploadsDirectory = resolve(process.cwd(), "uploads");
@@ -660,6 +660,10 @@ app.use((error: unknown, _req: Request, res: Response, _next: NextFunction) => {
   res.status(500).json({ error: message });
 });
 
-app.listen(config.port, () => {
-  console.log(`Timing Service Admin API running at http://localhost:${config.port}`);
-});
+export default app;
+
+if (!process.env.VERCEL) {
+  app.listen(config.port, () => {
+    console.log(`Timing Service Admin API running at http://localhost:${config.port}`);
+  });
+}

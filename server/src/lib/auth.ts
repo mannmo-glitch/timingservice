@@ -1,7 +1,7 @@
 import type { NextFunction, Request, Response } from "express";
 import jwt from "jsonwebtoken";
-import { config } from "../config";
-import { prisma } from "./prisma";
+import { config } from "../config.js";
+import { prisma } from "./prisma.js";
 
 type TokenPayload = {
   sub: string;
@@ -32,7 +32,12 @@ export function setAuthCookie(res: Response, token: string) {
 }
 
 export function clearAuthCookie(res: Response) {
-  res.clearCookie("timing_admin", { httpOnly: true, sameSite: "lax", path: "/" });
+  res.clearCookie("timing_admin", {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: config.isProduction,
+    path: "/"
+  });
 }
 
 export async function requireAuth(req: AuthedRequest, res: Response, next: NextFunction) {

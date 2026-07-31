@@ -1,4 +1,4 @@
-import { prisma } from "./prisma";
+import { prisma } from "./prisma.js";
 
 function pad(value: number) {
   return String(value).padStart(4, "0");

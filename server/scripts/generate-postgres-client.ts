@@ -8,7 +8,10 @@ const sourcePath = resolve(root, "prisma/schema.prisma");
 const targetPath = resolve(root, "prisma/schema.postgresql.generated.prisma");
 const source = readFileSync(sourcePath, "utf8");
 const postgresSchema = source
-  .replace('output   = "../generated/prisma"', 'output   = "../generated/prisma-postgres"')
+  .replace(
+    /output\s*=\s*"\.\.\/generated\/prisma"/,
+    'output              = "../generated/prisma-postgres"'
+  )
   .replace('provider = "sqlite"', 'provider = "postgresql"');
 
 writeFileSync(targetPath, postgresSchema);

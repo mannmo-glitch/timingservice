@@ -7,10 +7,11 @@ const adapter = new PrismaBetterSqlite3({ url: process.env.DATABASE_URL || "file
 const prisma = new PrismaClient({ adapter });
 
 async function main() {
-  if (process.env.NODE_ENV === "production" && !process.env.SEED_ADMIN_PASSWORD) {
-    throw new Error("Production seed requires SEED_ADMIN_PASSWORD.");
+  const seedAdminPassword = process.env.SEED_ADMIN_PASSWORD;
+  if (!seedAdminPassword || seedAdminPassword.includes("replace")) {
+    throw new Error("SEED_ADMIN_PASSWORD is required before seeding an administrator.");
   }
-  const passwordHash = await bcrypt.hash(process.env.SEED_ADMIN_PASSWORD || "TimingAdmin!2026", 12);
+  const passwordHash = await bcrypt.hash(seedAdminPassword, 12);
   const admin = await prisma.user.upsert({
     where: { email: process.env.SEED_ADMIN_EMAIL || "admin@timingservice.hk" },
     update: { name: "系统管理员", role: "ADMIN", active: true, passwordHash },
