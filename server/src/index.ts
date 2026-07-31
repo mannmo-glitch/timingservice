@@ -20,7 +20,9 @@ import { nextCustomerNumber, nextOrderNumber, nextQuoteNumber } from "./lib/numb
 import { supabaseAdmin, supabaseAuth, supabaseConfigured } from "./lib/supabase.js";
 
 const app = express();
-const uploadsDirectory = resolve(process.cwd(), "uploads");
+const uploadsDirectory = process.env.VERCEL
+  ? resolve("/tmp", "timing-service-uploads")
+  : resolve(process.cwd(), "uploads");
 
 if (!existsSync(uploadsDirectory)) {
   mkdirSync(uploadsDirectory, { recursive: true });
