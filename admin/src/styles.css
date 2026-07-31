@@ -124,6 +124,10 @@ td small { display: block; color: var(--muted); font-size: 9px; margin-top: 4px;
 .badge-admin { background: #111; color: #fff; border-color: #111; }
 .text-button { border: 0; background: none; color: var(--gold-deep); padding: 0; font-size: 10px; text-decoration: underline; text-underline-offset: 4px; }
 .action-row { display: flex; gap: 13px; }
+.row-actions { display: flex; align-items: center; gap: 7px; white-space: nowrap; }
+.row-actions button { border: 1px solid #d1d4cb; background: #fff; color: var(--ink); min-height: 32px; padding: 0 10px; display: inline-flex; align-items: center; gap: 6px; font-size: 10px; }
+.row-actions button:hover { border-color: var(--gold); }
+.row-actions button.delete-action { color: var(--red); }
 .live-dot { display: inline-block; width: 6px; height: 6px; background: #4d8a69; border-radius: 50%; margin-right: 7px; }
 .live-dot.off { background: #a9ada5; }
 
@@ -162,6 +166,15 @@ td small { display: block; color: var(--muted); font-size: 9px; margin-top: 4px;
 .check-row label { display: flex; align-items: center; gap: 8px; }
 .check-row input { width: auto; }
 .form-actions { display: flex; justify-content: flex-end; gap: 10px; border-top: 1px solid var(--line); padding-top: 20px; }
+.confirm-dialog { padding: 28px 27px 24px; display: grid; grid-template-columns: 48px 1fr; gap: 17px; }
+.warning-icon { width: 48px; height: 48px; display: grid; place-items: center; background: #f3e9e7; color: var(--red); }
+.confirm-dialog h3 { margin: 2px 0 9px; font-family: "Cormorant Garamond", "Songti SC", serif; font-size: 24px; }
+.confirm-dialog p { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.75; }
+.confirm-dialog small { display: block; margin-top: 13px; color: #8a8f87; font-size: 10px; }
+.confirm-error { margin: 0 27px 15px; }
+.confirm-actions { border-top: 1px solid var(--line); padding: 18px 27px 24px; display: flex; justify-content: flex-end; gap: 10px; }
+.danger { border: 1px solid var(--red); min-height: 42px; padding: 0 17px; background: var(--red); color: #fff; font-weight: 600; font-size: 12px; }
+.danger:disabled { opacity: .55; cursor: wait; }
 .section-editor { display: grid; gap: 13px; }
 .section-editor fieldset { border: 1px solid var(--line); padding: 18px; display: grid; grid-template-columns: 1fr 1.5fr; gap: 15px; }
 .section-editor legend { color: var(--gold-deep); font-size: 9px; letter-spacing: .15em; padding: 0 7px; }

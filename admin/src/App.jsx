@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import {
-  Boxes, ChevronRight, CircleDollarSign, FilePenLine, FileText, Gauge, LogOut,
+  AlertTriangle, Boxes, ChevronRight, CircleDollarSign, FilePenLine, FileText, Gauge, LogOut,
   ImagePlus, Menu, PackageSearch, Plus, RefreshCw, Search, ShieldCheck, ShoppingBag,
-  Sparkles, UserRound, UsersRound, Warehouse, X
+  Sparkles, Pencil, Trash2, UserRound, UsersRound, Warehouse, X
 } from "lucide-react";
 
 const nav = [
@@ -205,7 +205,7 @@ function Loading() {
   return <div className="loading"><RefreshCw className="spin" /><span>正在读取资料…</span></div>;
 }
 
-function Products({ data, openCreate }) {
+function Products({ data, openCreate, openEdit, openDelete, canDelete }) {
   const [filter, setFilter] = useState("all");
   const filteredProducts = (data || []).filter((product) =>
     filter === "all" || product.websiteCategory === filter
@@ -232,12 +232,13 @@ function Products({ data, openCreate }) {
       <button className="primary" onClick={openCreate}><Plus size={16} />新增产品</button>
     </header>
     {!data ? <Loading /> : <div className="table-wrap"><table>
-      <thead><tr><th>产品</th><th>品牌／型号</th><th>参考编号</th><th>售价</th><th>库存</th><th>网站分类</th><th>网站</th><th>状态</th></tr></thead>
+      <thead><tr><th>产品</th><th>品牌／型号</th><th>参考编号</th><th>售价</th><th>库存</th><th>网站分类</th><th>网站</th><th>状态</th><th>操作</th></tr></thead>
       <tbody>{filteredProducts.map((product) => <tr key={product.id}>
         <td><div className="product-cell">{product.coverImage ? <img src={product.coverImage} alt="" /> : <span />}<div><strong>{product.displayName}</strong><small>{product.sku}</small></div></div></td>
         <td>{product.brand}<small>{product.model}</small></td><td>{product.referenceNumber || "—"}</td>
         <td className="money">{money(product.retailPriceCents)}</td><td>{product.inventoryUnits.filter((u) => u.status === "IN_STOCK").length}</td>
         <td>{websiteCategoryLabel(product.websiteCategory)}</td><td>{product.websiteVisible ? "显示" : "隐藏"}</td><td><Badge value={product.status} /></td>
+        <td><div className="row-actions"><button type="button" onClick={() => openEdit(product)}><Pencil size={14} />编辑</button>{canDelete && <button type="button" className="delete-action" onClick={() => openDelete(product)}><Trash2 size={14} />删除</button>}</div></td>
       </tr>)}</tbody>
     </table></div>}
     {data && !filteredProducts.length && <Empty text="这个分类暂时没有产品" />}
@@ -330,14 +331,15 @@ function FormActions({ onClose, busy, label = "保存资料" }) {
   return <div className="form-actions"><button type="button" className="secondary" onClick={onClose}>取消</button><button className="primary" disabled={busy}>{busy ? "正在保存…" : label}</button></div>;
 }
 
-function CreateForm({ type, context, onClose, onSaved }) {
+function CreateForm({ type, context, product, onClose, onSaved }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [imagePreview, setImagePreview] = useState("");
-  const titles = { product: "新增产品", customer: "新增客户", user: "新增用户", inventory: "收货入库", quote: "建立报价" };
+  const [imagePreview, setImagePreview] = useState(product?.coverImage || "");
+  const isEditingProduct = type === "product" && Boolean(product);
+  const titles = { product: isEditingProduct ? "编辑产品" : "新增产品", customer: "新增客户", user: "新增用户", inventory: "收货入库", quote: "建立报价" };
 
   useEffect(() => () => {
-    if (imagePreview) URL.revokeObjectURL(imagePreview);
+    if (imagePreview.startsWith("blob:")) URL.revokeObjectURL(imagePreview);
   }, [imagePreview]);
 
   async function submit(event) {
@@ -347,13 +349,13 @@ function CreateForm({ type, context, onClose, onSaved }) {
     try {
       if (type === "product") {
         const imageFile = f.get("coverImage");
-        let coverImage = null;
+        let coverImage = product?.coverImage || null;
         if (imageFile instanceof File && imageFile.size) {
           const uploadData = new FormData();
           uploadData.append("image", imageFile);
           coverImage = (await api("/api/uploads/product", { method: "POST", body: uploadData })).url;
         }
-        await api("/api/products", { method: "POST", body: JSON.stringify({
+        await api(isEditingProduct ? `/api/products/${product.id}` : "/api/products", { method: isEditingProduct ? "PATCH" : "POST", body: JSON.stringify({
           sku: f.get("sku"), brand: f.get("brand"), model: f.get("model"), displayName: f.get("displayName"),
           referenceNumber: f.get("referenceNumber"), category: f.get("category"), websiteCategory: f.get("websiteCategory"),
           retailPriceCents: Math.round(Number(f.get("price")) * 100), costPriceCents: Math.round(Number(f.get("cost")) * 100),
@@ -394,9 +396,9 @@ function CreateForm({ type, context, onClose, onSaved }) {
             name="coverImage"
             accept="image/jpeg,image/png,image/webp"
             onChange={(event) => {
-              if (imagePreview) URL.revokeObjectURL(imagePreview);
+              if (imagePreview.startsWith("blob:")) URL.revokeObjectURL(imagePreview);
               const file = event.target.files?.[0];
-              setImagePreview(file ? URL.createObjectURL(file) : "");
+              setImagePreview(file ? URL.createObjectURL(file) : product?.coverImage || "");
             }}
           />
           {imagePreview
@@ -408,12 +410,12 @@ function CreateForm({ type, context, onClose, onSaved }) {
           </span>
           <span className="image-upload-action">{imagePreview ? "更换图片" : "选择图片"}</span>
         </label>
-        <div className="form-grid"><label>SKU<input name="sku" required placeholder="TS-NEW-005" /></label><label>品牌<input name="brand" required placeholder="Rolex" /></label>
-          <label>型号<input name="model" required placeholder="Submariner" /></label><label>显示名称<input name="displayName" required placeholder="Ocean Black" /></label>
-          <label>参考编号<input name="referenceNumber" placeholder="126610LN" /></label><label>腕表类型<input name="category" required placeholder="潜水腕表" /></label>
-          <label>网站分类<select name="websiteCategory" defaultValue="new"><option value="new">最新到店</option><option value="classic">经典款式</option><option value="sport">运动腕表</option></select></label>
-          <label>售价（HKD）<input name="price" type="number" min="0" required /></label><label>成本（HKD）<input name="cost" type="number" min="0" required /></label></div>
-        <div className="check-row"><label><input type="checkbox" name="featured" />精选产品</label><label><input type="checkbox" name="websiteVisible" />在网站显示</label></div>
+        <div className="form-grid"><label>SKU<input name="sku" required placeholder="TS-NEW-005" defaultValue={product?.sku || ""} /></label><label>品牌<input name="brand" required placeholder="Rolex" defaultValue={product?.brand || ""} /></label>
+          <label>型号<input name="model" required placeholder="Submariner" defaultValue={product?.model || ""} /></label><label>显示名称<input name="displayName" required placeholder="Ocean Black" defaultValue={product?.displayName || ""} /></label>
+          <label>参考编号<input name="referenceNumber" placeholder="126610LN" defaultValue={product?.referenceNumber || ""} /></label><label>腕表类型<input name="category" required placeholder="潜水腕表" defaultValue={product?.category || ""} /></label>
+          <label>网站分类<select name="websiteCategory" defaultValue={product?.websiteCategory || "new"}><option value="new">最新到店</option><option value="classic">经典款式</option><option value="sport">运动腕表</option></select></label>
+          <label>售价（HKD）<input name="price" type="number" min="0" required defaultValue={product ? product.retailPriceCents / 100 : ""} /></label><label>成本（HKD）<input name="cost" type="number" min="0" required defaultValue={product ? (product.costPriceCents || 0) / 100 : ""} /></label></div>
+        <div className="check-row"><label><input type="checkbox" name="featured" defaultChecked={product?.featured || false} />精选产品</label><label><input type="checkbox" name="websiteVisible" defaultChecked={product?.websiteVisible || false} />在网站显示</label></div>
       </>}
       {type === "customer" && <><div className="form-grid"><label>客户类别<select name="customerType"><option value="INDIVIDUAL">个人</option><option value="COMPANY">公司</option></select></label>
         <label>客户姓名<input name="name" required /></label><label>公司名称<input name="companyName" /></label><label>电邮<input name="email" type="email" /></label>
@@ -425,8 +427,34 @@ function CreateForm({ type, context, onClose, onSaved }) {
         <label>腕表序号<input name="serialNumber" required /></label><label>存放位置<select name="locationId">{context.locations.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}</select></label>
         <label>采购成本（HKD）<input name="cost" type="number" min="0" required /></label><label>建议售价（HKD）<input name="price" type="number" min="0" required /></label></div>}
       {type === "quote" && <QuoteFields context={context} />}
-      {error && <p className="form-error">{error}</p>}<FormActions onClose={onClose} busy={busy} label={type === "quote" ? "建立报价" : "保存资料"} />
+      {error && <p className="form-error">{error}</p>}<FormActions onClose={onClose} busy={busy} label={type === "quote" ? "建立报价" : isEditingProduct ? "保存修改" : "保存资料"} />
     </form>
+  </Modal>;
+}
+
+function ProductDeleteDialog({ product, onClose, onDeleted }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  async function removeProduct() {
+    setBusy(true);
+    setError("");
+    try {
+      await api(`/api/products/${product.id}`, { method: "DELETE" });
+      onDeleted();
+    } catch (err) {
+      setError(err.message);
+      setBusy(false);
+    }
+  }
+
+  return <Modal title="删除产品" onClose={onClose}>
+    <div className="confirm-dialog">
+      <span className="warning-icon"><AlertTriangle size={23} /></span>
+      <div><h3>确认删除 {product.displayName}？</h3><p>产品将从资料库列表及网站隐藏。相关库存、报价、订单与稽核记录会安全保留。</p><small>{product.sku} · {product.brand} {product.model}</small></div>
+    </div>
+    {error && <p className="form-error confirm-error">{error}</p>}
+    <div className="confirm-actions"><button type="button" className="secondary" onClick={onClose}>取消</button><button type="button" className="danger" disabled={busy} onClick={removeProduct}>{busy ? "正在删除…" : "确认删除"}</button></div>
   </Modal>;
 }
 
@@ -525,7 +553,7 @@ export default function App() {
   const viewData = dataRoute === current ? data : null;
   const content = useMemo(() => {
     if (current === "dashboard") return <Dashboard data={viewData} />;
-    if (current === "products") return <Products data={viewData} openCreate={() => open("product")} />;
+    if (current === "products") return <Products data={viewData} openCreate={() => open("product")} openEdit={(product) => setModal({ type: "product-edit", product })} openDelete={(product) => setModal({ type: "product-delete", product })} canDelete={user.role === "ADMIN"} />;
     if (current === "customers") return <Customers data={viewData} openCreate={() => open("customer")} />;
     if (current === "users") return <Users data={viewData} openCreate={() => open("user")} onToggle={toggleUser} />;
     if (current === "quotes") return <Quotes data={viewData} openCreate={() => open("quote")} convert={convert} />;
@@ -552,6 +580,8 @@ export default function App() {
     </main>
     {notice && <button className="toast" onClick={() => setNotice("")}>{notice}<X size={14} /></button>}
     {typeof modal === "string" && <CreateForm type={modal} context={context} onClose={() => setModal(null)} onSaved={() => { setModal(null); setNotice("资料已保存"); load(); }} />}
+    {modal?.type === "product-edit" && <CreateForm type="product" product={modal.product} context={context} onClose={() => setModal(null)} onSaved={() => { setModal(null); setNotice("产品已更新"); load(); }} />}
+    {modal?.type === "product-delete" && <ProductDeleteDialog product={modal.product} onClose={() => setModal(null)} onDeleted={() => { setModal(null); setNotice("产品已删除"); load(); }} />}
     {modal?.type === "page" && <PageEditor page={modal.page} onClose={() => setModal(null)} onSaved={() => { setModal(null); setNotice("页面已更新"); load(); }} />}
   </div>;
 }

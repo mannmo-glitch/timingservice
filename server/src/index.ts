@@ -157,14 +157,17 @@ app.get("/api/dashboard", requireAuth, asyncRoute(async (_req, res) => {
 app.get("/api/products", requireAuth, asyncRoute(async (req, res) => {
   const search = typeof req.query.search === "string" ? req.query.search : "";
   const products = await prisma.product.findMany({
-    where: search ? {
-      OR: [
-        { sku: { contains: search } },
-        { brand: { contains: search } },
-        { displayName: { contains: search } },
-        { referenceNumber: { contains: search } }
-      ]
-    } : undefined,
+    where: {
+      status: { not: "ARCHIVED" },
+      ...(search ? {
+        OR: [
+          { sku: { contains: search } },
+          { brand: { contains: search } },
+          { displayName: { contains: search } },
+          { referenceNumber: { contains: search } }
+        ]
+      } : {})
+    },
     include: { inventoryUnits: true },
     orderBy: { updatedAt: "desc" }
   });
@@ -181,6 +184,23 @@ app.patch("/api/products/:id", requireAuth, requireRole("ADMIN", "INVENTORY", "E
   const product = await prisma.product.update({ where: { id: String(req.params.id) }, data: productInput.partial().parse(req.body) });
   await prisma.auditLog.create({ data: { userId: req.user!.sub, action: "UPDATE", entityType: "Product", entityId: product.id } });
   res.json({ product });
+}));
+
+app.delete("/api/products/:id", requireAuth, requireRole("ADMIN"), asyncRoute(async (req: AuthedRequest, res) => {
+  const product = await prisma.product.update({
+    where: { id: String(req.params.id) },
+    data: { status: "ARCHIVED", websiteVisible: false, featured: false }
+  });
+  await prisma.auditLog.create({
+    data: {
+      userId: req.user!.sub,
+      action: "ARCHIVE",
+      entityType: "Product",
+      entityId: product.id,
+      metadata: { sku: product.sku, displayName: product.displayName }
+    }
+  });
+  res.json({ ok: true, product });
 }));
 
 app.get("/api/customers", requireAuth, asyncRoute(async (_req, res) => {
