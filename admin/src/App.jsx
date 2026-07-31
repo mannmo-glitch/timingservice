@@ -541,10 +541,27 @@ function CmsImageEditor({ file, config, onCancel, onConfirm }) {
   const [positionY, setPositionY] = useState(0);
   const [ready, setReady] = useState(false);
   const [saving, setSaving] = useState(false);
-  const imageUrl = useMemo(() => URL.createObjectURL(file), [file]);
+  const [imageUrl, setImageUrl] = useState("");
+  const [loadError, setLoadError] = useState("");
   const aspect = config.aspect || 16 / 9;
 
-  useEffect(() => () => URL.revokeObjectURL(imageUrl), [imageUrl]);
+  useEffect(() => {
+    let active = true;
+    const reader = new FileReader();
+    setReady(false);
+    setLoadError("");
+    reader.onload = () => {
+      if (active) setImageUrl(String(reader.result || ""));
+    };
+    reader.onerror = () => {
+      if (active) setLoadError("图片读取失败，请重新选择 JPG、PNG 或 WebP 图片。");
+    };
+    reader.readAsDataURL(file);
+    return () => {
+      active = false;
+      reader.abort();
+    };
+  }, [file]);
 
   function draw(canvas, width, height) {
     const image = imageRef.current;
@@ -588,8 +605,8 @@ function CmsImageEditor({ file, config, onCancel, onConfirm }) {
       <div className="image-editor-body">
         <div className="image-editor-preview" style={{ aspectRatio: aspect }}>
           <canvas ref={canvasRef} />
-          {!ready && <span>正在读取图片…</span>}
-          <img ref={imageRef} src={imageUrl} alt="" onLoad={() => setReady(true)} />
+          {!ready && <span>{loadError || "正在读取图片…"}</span>}
+          {imageUrl && <img ref={imageRef} src={imageUrl} alt="" onLoad={() => setReady(true)} onError={() => setLoadError("浏览器无法读取这张图片，请转换为 JPG、PNG 或 WebP 后再试。")} />}
           <i aria-hidden="true" />
         </div>
         <aside className="image-editor-controls">
