@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle, Boxes, ChevronRight, CircleDollarSign, FilePenLine, FileText, Gauge, LogOut,
   ImagePlus, Menu, PackageSearch, Plus, RefreshCw, Search, ShieldCheck, ShoppingBag,
@@ -522,22 +522,95 @@ function OrderFields({ context, order }) {
 
 const cmsSectionConfig = {
   ANNOUNCEMENT: { label: "顶部公告", description: "网站最顶部的提示与预约入口", cta: true },
-  HERO: { label: "首页主视觉", description: "第一屏标题、介绍、按钮及背景图片", image: true, cta: true, settings: [["eyebrow", "英文小标题"], ["secondaryCtaLabel", "第二按钮"], ["noteLabel", "右下角小标题"], ["noteValue", "右下角内容"]] },
+  HERO: { label: "首页主视觉", description: "第一屏标题、介绍、按钮及背景图片", image: true, aspect: 16 / 7, output: [1920, 840], cta: true, settings: [["eyebrow", "英文小标题"], ["secondaryCtaLabel", "第二按钮"], ["noteLabel", "右下角小标题"], ["noteValue", "右下角内容"]] },
   TRUST: { label: "服务承诺", description: "主视觉下方三项服务重点", settings: [["item1Title", "第一项标题"], ["item1Body", "第一项说明"], ["item2Title", "第二项标题"], ["item2Body", "第二项说明"], ["item3Title", "第三项标题"], ["item3Body", "第三项说明"]] },
   COLLECTION: { label: "腕表精选", description: "产品筛选区的标题及介绍", cta: true, settings: [["eyebrow", "英文小标题"]] },
-  EDITORIAL: { label: "品牌精选横幅", description: "腕表目录后的大型图片横幅", image: true, cta: true, settings: [["eyebrow", "英文小标题"]] },
-  SERVICES: { label: "专业服务", description: "服务介绍、图片及三项服务内容", image: true, settings: [["eyebrow", "英文小标题"], ["imageBadge", "图片标记"], ["item1Title", "第一项标题"], ["item1Body", "第一项说明"], ["item2Title", "第二项标题"], ["item2Body", "第二项说明"], ["item3Title", "第三项标题"], ["item3Body", "第三项说明"]] },
+  EDITORIAL: { label: "品牌精选横幅", description: "腕表目录后的大型图片横幅", image: true, aspect: 16 / 7, output: [1920, 840], cta: true, settings: [["eyebrow", "英文小标题"]] },
+  SERVICES: { label: "专业服务", description: "服务介绍、图片及三项服务内容", image: true, aspect: 4 / 5, output: [1200, 1500], settings: [["eyebrow", "英文小标题"], ["imageBadge", "图片标记"], ["item1Title", "第一项标题"], ["item1Body", "第一项说明"], ["item2Title", "第二项标题"], ["item2Body", "第二项说明"], ["item3Title", "第三项标题"], ["item3Body", "第三项说明"]] },
   ABOUT: { label: "关于天时", description: "品牌观点与公司简介", settings: [["eyebrow", "英文小标题"]] },
   VISIT: { label: "到店鉴赏", description: "预约、地址、营业时间及联络资料", cta: true, settings: [["eyebrow", "英文小标题"], ["location", "地点"], ["locationNote", "地点说明"], ["hours", "营业时间"], ["hoursNote", "营业说明"], ["contact", "联络方式"]] },
   NEWSLETTER: { label: "电邮订阅", description: "订阅区标题、说明及按钮", cta: true, settings: [["eyebrow", "英文小标题"]] },
   FOOTER: { label: "页尾 Footer", description: "页尾简介、版权、地区及 Facebook 链接", cta: true, settings: [["location", "页尾地区"]] }
 };
 
+function CmsImageEditor({ file, config, onCancel, onConfirm }) {
+  const canvasRef = useRef(null);
+  const imageRef = useRef(null);
+  const [zoom, setZoom] = useState(1);
+  const [positionX, setPositionX] = useState(0);
+  const [positionY, setPositionY] = useState(0);
+  const [ready, setReady] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const imageUrl = useMemo(() => URL.createObjectURL(file), [file]);
+  const aspect = config.aspect || 16 / 9;
+
+  useEffect(() => () => URL.revokeObjectURL(imageUrl), [imageUrl]);
+
+  function draw(canvas, width, height) {
+    const image = imageRef.current;
+    if (!image || !canvas) return;
+    canvas.width = width;
+    canvas.height = height;
+    const context = canvas.getContext("2d");
+    const coverScale = Math.max(width / image.naturalWidth, height / image.naturalHeight);
+    const scale = coverScale * zoom;
+    const drawWidth = image.naturalWidth * scale;
+    const drawHeight = image.naturalHeight * scale;
+    const overflowX = Math.max(0, (drawWidth - width) / 2);
+    const overflowY = Math.max(0, (drawHeight - height) / 2);
+    const x = (width - drawWidth) / 2 - positionX * overflowX;
+    const y = (height - drawHeight) / 2 - positionY * overflowY;
+    context.clearRect(0, 0, width, height);
+    context.drawImage(image, x, y, drawWidth, drawHeight);
+  }
+
+  useEffect(() => {
+    if (ready) draw(canvasRef.current, 900, Math.round(900 / aspect));
+  }, [ready, zoom, positionX, positionY, aspect]);
+
+  async function confirm() {
+    setSaving(true);
+    const [width, height] = config.output || [1600, Math.round(1600 / aspect)];
+    const output = document.createElement("canvas");
+    draw(output, width, height);
+    output.toBlob((blob) => {
+      if (!blob) {
+        setSaving(false);
+        return;
+      }
+      onConfirm(new File([blob], file.name.replace(/\.[^.]+$/, "") + "-edited.jpg", { type: "image/jpeg" }));
+    }, "image/jpeg", 0.9);
+  }
+
+  return <div className="image-editor-backdrop" role="presentation">
+    <section className="image-editor-dialog" role="dialog" aria-modal="true" aria-label={`编辑${config.label}图片`}>
+      <header><div><p className="eyebrow">IMAGE COMPOSER</p><h2>调整{config.label}图片</h2><p>先确认网站实际裁切范围，再保存图片。</p></div><button type="button" className="icon-button" onClick={onCancel} aria-label="关闭图片编辑器"><X /></button></header>
+      <div className="image-editor-body">
+        <div className="image-editor-preview" style={{ aspectRatio: aspect }}>
+          <canvas ref={canvasRef} />
+          {!ready && <span>正在读取图片…</span>}
+          <img ref={imageRef} src={imageUrl} alt="" onLoad={() => setReady(true)} />
+          <i aria-hidden="true" />
+        </div>
+        <aside className="image-editor-controls">
+          <div><span>输出比例</span><strong>{config.output?.[0]} × {config.output?.[1]} px</strong></div>
+          <label>图片大小 <output>{Math.round(zoom * 100)}%</output><input type="range" min="1" max="3" step="0.01" value={zoom} onChange={(event) => setZoom(Number(event.target.value))} /></label>
+          <label>左右位置 <output>{positionX > 0 ? "向左" : positionX < 0 ? "向右" : "居中"}</output><input type="range" min="-1" max="1" step="0.01" value={positionX} onChange={(event) => setPositionX(Number(event.target.value))} /></label>
+          <label>上下位置 <output>{positionY > 0 ? "向上" : positionY < 0 ? "向下" : "居中"}</output><input type="range" min="-1" max="1" step="0.01" value={positionY} onChange={(event) => setPositionY(Number(event.target.value))} /></label>
+          <button type="button" className="secondary full" onClick={() => { setZoom(1); setPositionX(0); setPositionY(0); }}>重设构图</button>
+        </aside>
+      </div>
+      <footer><button type="button" className="secondary" onClick={onCancel}>取消</button><button type="button" className="primary" disabled={!ready || saving} onClick={confirm}>{saving ? "正在处理…" : "使用这张图片"}</button></footer>
+    </section>
+  </div>;
+}
+
 function PageEditor({ page, onClose, onSaved }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [sections, setSections] = useState(() => page.sections.map((section) => ({ ...section, settings: section.settings || {} })));
   const [uploading, setUploading] = useState("");
+  const [imageEditor, setImageEditor] = useState(null);
 
   function updateSection(index, field, value) {
     setSections((current) => current.map((section, sectionIndex) => sectionIndex === index ? { ...section, [field]: value } : section));
@@ -561,6 +634,12 @@ function PageEditor({ page, onClose, onSaved }) {
     } finally {
       setUploading("");
     }
+  }
+
+  async function useEditedImage(file) {
+    const editor = imageEditor;
+    setImageEditor(null);
+    await uploadSectionImage(editor.index, file);
   }
 
   async function submit(event) {
@@ -588,7 +667,7 @@ function PageEditor({ page, onClose, onSaved }) {
         return <details className="cms-section-card" key={`${section.type}-${index}`} open={index === 1}>
           <summary><span className="cms-order">{String(index + 1).padStart(2, "0")}</span>{section.imageUrl && <img src={cmsPreviewImage(section.imageUrl)} alt="" />}<div><strong>{config.label}</strong><small>{config.description}</small></div><ChevronRight size={18} /></summary>
           <div className="cms-section-fields">
-            {config.image && <label className="cms-image-field"><span>区块图片</span><div>{section.imageUrl ? <img src={cmsPreviewImage(section.imageUrl)} alt={`${config.label}预览`} /> : <span className="image-upload-icon"><ImagePlus size={22} /></span>}<label className="secondary">{uploading === section.type ? "正在上传…" : "更换图片"}<input className="visually-hidden" type="file" accept="image/jpeg,image/png,image/webp" disabled={Boolean(uploading)} onChange={(event) => uploadSectionImage(index, event.target.files?.[0])} /></label></div></label>}
+            {config.image && <div className="cms-image-field"><span>区块图片</span><div>{section.imageUrl ? <img src={cmsPreviewImage(section.imageUrl)} alt={`${config.label}预览`} /> : <span className="image-upload-icon"><ImagePlus size={22} /></span>}<label className="secondary">{uploading === section.type ? "正在上传…" : "更换图片"}<input className="visually-hidden" type="file" accept="image/jpeg,image/png,image/webp" disabled={Boolean(uploading)} onChange={(event) => { const file = event.target.files?.[0]; if (file) setImageEditor({ index, file, config }); event.target.value = ""; }} /></label></div></div>}
             <div className="form-grid"><label>标题<input value={section.heading || ""} onChange={(event) => updateSection(index, "heading", event.target.value)} /></label><label>内容<textarea rows="3" value={section.body || ""} onChange={(event) => updateSection(index, "body", event.target.value)} /></label></div>
             {config.cta && <div className="form-grid"><label>按钮文字<input value={section.ctaLabel || ""} onChange={(event) => updateSection(index, "ctaLabel", event.target.value)} /></label><label>按钮链接<input value={section.ctaUrl || ""} onChange={(event) => updateSection(index, "ctaUrl", event.target.value)} /></label></div>}
             {config.settings?.length > 0 && <div className="cms-extra-fields"><p>更多内容</p><div className="form-grid">{config.settings.map(([key, label]) => <label key={key}>{label}<input value={section.settings?.[key] || ""} onChange={(event) => updateSetting(index, key, event.target.value)} /></label>)}</div></div>}
@@ -597,6 +676,7 @@ function PageEditor({ page, onClose, onSaved }) {
       })}
     </div>
     {error && <p className="form-error">{error}</p>}<div className="cms-save-bar"><span>保存后，已发布页面会同步更新前台内容。</span><FormActions onClose={onClose} busy={busy || Boolean(uploading)} label="保存并同步网站" /></div>
+    {imageEditor && <CmsImageEditor file={imageEditor.file} config={imageEditor.config} onCancel={() => setImageEditor(null)} onConfirm={useEditedImage} />}
   </form></Modal>;
 }
 
