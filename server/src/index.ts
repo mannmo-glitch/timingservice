@@ -3,7 +3,7 @@ import cors from "cors";
 import bcrypt from "bcryptjs";
 import multer from "multer";
 import { randomUUID } from "node:crypto";
-import { existsSync, mkdirSync } from "node:fs";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { z } from "zod";
 import { config } from "./config";
@@ -17,6 +17,7 @@ import {
   type AuthedRequest
 } from "./lib/auth";
 import { nextCustomerNumber, nextOrderNumber, nextQuoteNumber } from "./lib/numbers";
+import { supabaseAdmin, supabaseAuth, supabaseConfigured } from "./lib/supabase";
 
 const app = express();
 const uploadsDirectory = resolve(process.cwd(), "uploads");
@@ -26,17 +27,7 @@ if (!existsSync(uploadsDirectory)) {
 }
 
 const imageUpload = multer({
-  storage: multer.diskStorage({
-    destination: uploadsDirectory,
-    filename: (_req, file, callback) => {
-      const extensionByType: Record<string, string> = {
-        "image/jpeg": ".jpg",
-        "image/png": ".png",
-        "image/webp": ".webp"
-      };
-      callback(null, `product-${Date.now()}-${randomUUID()}${extensionByType[file.mimetype] || ""}`);
-    }
-  }),
+  storage: multer.memoryStorage(),
   limits: { fileSize: 8 * 1024 * 1024 },
   fileFilter: (_req, file, callback) => {
     const allowedTypes = ["image/jpeg", "image/png", "image/webp"];
@@ -47,6 +38,26 @@ const imageUpload = multer({
     callback(new Error("只接受 JPG、PNG 或 WebP 图片"));
   }
 });
+
+const extensionByType: Record<string, string> = {
+  "image/jpeg": ".jpg",
+  "image/png": ".png",
+  "image/webp": ".webp"
+};
+
+async function storeImage(file: Express.Multer.File, folder: "products" | "pages") {
+  const filename = `${Date.now()}-${randomUUID()}${extensionByType[file.mimetype] || ""}`;
+  if (supabaseConfigured && supabaseAdmin) {
+    const path = `${folder}/${filename}`;
+    const { error } = await supabaseAdmin.storage
+      .from(config.supabaseStorageBucket)
+      .upload(path, file.buffer, { contentType: file.mimetype, cacheControl: "31536000", upsert: false });
+    if (error) throw new Error(`Supabase 图片上传失败：${error.message}`);
+    return { url: supabaseAdmin.storage.from(config.supabaseStorageBucket).getPublicUrl(path).data.publicUrl, filename: path };
+  }
+  writeFileSync(resolve(uploadsDirectory, filename), file.buffer);
+  return { url: `/uploads/${filename}`, filename };
+}
 
 app.use(cors({ origin: [config.adminOrigin, config.publicOrigin], credentials: true }));
 app.use(express.json({ limit: "2mb" }));
@@ -116,7 +127,12 @@ function quoteTotals(input: z.infer<typeof quoteInput>) {
 }
 
 app.get("/api/health", (_req, res) => {
-  res.json({ status: "ok", service: "Timing Service Admin API" });
+  res.json({
+    status: "ok",
+    service: "Timing Service Admin API",
+    database: config.databaseMode,
+    storage: supabaseConfigured ? "supabase" : "local"
+  });
 });
 
 app.post(
@@ -124,15 +140,12 @@ app.post(
   requireAuth,
   requireRole("ADMIN"),
   imageUpload.single("image"),
-  (req, res) => {
+  asyncRoute(async (req, res) => {
     if (!req.file) {
       return res.status(400).json({ error: "请选择产品图片" });
     }
-    return res.status(201).json({
-      url: `/uploads/${req.file.filename}`,
-      filename: req.file.filename
-    });
-  }
+    return res.status(201).json(await storeImage(req.file, "products"));
+  })
 );
 
 app.post(
@@ -140,18 +153,31 @@ app.post(
   requireAuth,
   requireRole("ADMIN"),
   imageUpload.single("image"),
-  (req, res) => {
+  asyncRoute(async (req, res) => {
     if (!req.file) return res.status(400).json({ error: "请选择网站图片" });
-    return res.status(201).json({ url: `/uploads/${req.file.filename}`, filename: req.file.filename });
-  }
+    return res.status(201).json(await storeImage(req.file, "pages"));
+  })
 );
 
 app.post("/api/auth/login", asyncRoute(async (req, res) => {
   const input = z.object({ email: z.string().email(), password: z.string().min(6) }).parse(req.body);
-  const user = await prisma.user.findUnique({ where: { email: input.email.toLowerCase() } });
-  if (!user || !user.active || user.deletedAt || !(await bcrypt.compare(input.password, user.passwordHash))) {
+  const email = input.email.toLowerCase();
+  let user = await prisma.user.findUnique({ where: { email } });
+  if (supabaseConfigured && supabaseAuth) {
+    const { data, error } = await supabaseAuth.auth.signInWithPassword({ email, password: input.password });
+    if (error || !data.user || !user || !user.active || user.deletedAt) {
+      return res.status(401).json({ error: "电邮或密码不正确" });
+    }
+    if (user.authUserId && user.authUserId !== data.user.id) {
+      return res.status(401).json({ error: "账号认证资料不一致，请联系管理员" });
+    }
+    if (!user.authUserId) {
+      user = await prisma.user.update({ where: { id: user.id }, data: { authUserId: data.user.id } });
+    }
+  } else if (!user || !user.active || user.deletedAt || !(await bcrypt.compare(input.password, user.passwordHash))) {
     return res.status(401).json({ error: "电邮或密码不正确" });
   }
+  if (!user) return res.status(401).json({ error: "电邮或密码不正确" });
   const token = createToken({ sub: user.id, role: user.role, email: user.email });
   setAuthCookie(res, token);
   await prisma.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } });
@@ -298,9 +324,27 @@ app.post("/api/users", requireAuth, requireRole("ADMIN"), asyncRoute(async (req:
     password: z.string().min(8),
     role: z.enum(["ADMIN", "VIEWER"])
   }).parse(req.body);
-  const user = await prisma.user.create({
-    data: { name: input.name, email: input.email.toLowerCase(), passwordHash: await bcrypt.hash(input.password, 12), role: input.role }
-  });
+  const email = input.email.toLowerCase();
+  let authUserId: string | undefined;
+  if (supabaseConfigured && supabaseAdmin) {
+    const { data, error } = await supabaseAdmin.auth.admin.createUser({
+      email,
+      password: input.password,
+      email_confirm: true,
+      user_metadata: { name: input.name }
+    });
+    if (error || !data.user) throw new Error(`Supabase 用户建立失败：${error?.message || "未知错误"}`);
+    authUserId = data.user.id;
+  }
+  let user;
+  try {
+    user = await prisma.user.create({
+      data: { authUserId, name: input.name, email, passwordHash: await bcrypt.hash(input.password, 12), role: input.role }
+    });
+  } catch (error) {
+    if (authUserId && supabaseAdmin) await supabaseAdmin.auth.admin.deleteUser(authUserId);
+    throw error;
+  }
   await prisma.auditLog.create({ data: { userId: req.user!.sub, action: "CREATE", entityType: "User", entityId: user.id } });
   res.status(201).json({ user: { id: user.id, name: user.name, email: user.email, role: user.role, active: user.active } });
 }));
@@ -318,6 +362,14 @@ app.patch("/api/users/:id", requireAuth, requireRole("ADMIN"), asyncRoute(async 
   if (String(req.params.id) === req.user!.sub && input.role && input.role !== "ADMIN") {
     return res.status(400).json({ error: "不能更改当前登录账号的管理员角色" });
   }
+  const currentUser = await prisma.user.findUniqueOrThrow({ where: { id: String(req.params.id) } });
+  if (currentUser.authUserId && supabaseAdmin && input.email) {
+    const { error } = await supabaseAdmin.auth.admin.updateUserById(currentUser.authUserId, {
+      email: input.email.toLowerCase(),
+      email_confirm: true
+    });
+    if (error) throw new Error(`Supabase 用户更新失败：${error.message}`);
+  }
   const user = await prisma.user.update({
     where: { id: String(req.params.id) },
     data: { ...input, email: input.email?.toLowerCase() }
@@ -329,6 +381,11 @@ app.patch("/api/users/:id", requireAuth, requireRole("ADMIN"), asyncRoute(async 
 app.delete("/api/users/:id", requireAuth, requireRole("ADMIN"), asyncRoute(async (req: AuthedRequest, res) => {
   const id = String(req.params.id);
   if (id === req.user!.sub) return res.status(400).json({ error: "不能删除当前登录账号" });
+  const currentUser = await prisma.user.findUniqueOrThrow({ where: { id } });
+  if (currentUser.authUserId && supabaseAdmin) {
+    const { error } = await supabaseAdmin.auth.admin.updateUserById(currentUser.authUserId, { ban_duration: "876000h" });
+    if (error) throw new Error(`Supabase 用户停用失败：${error.message}`);
+  }
   const user = await prisma.user.update({ where: { id }, data: { active: false, deletedAt: new Date() } });
   await prisma.auditLog.create({ data: { userId: req.user!.sub, action: "DELETE", entityType: "User", entityId: user.id, metadata: { email: user.email, name: user.name } } });
   res.json({ ok: true });

@@ -18,6 +18,7 @@ server/dev.db
 server/dev.db-journal
 server/uploads/
 server/generated/
+server/prisma/schema.postgresql.generated.prisma
 server/node_modules/
 
 # Admin dependencies and generated output
