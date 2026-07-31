@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 
-const products = [
+const fallbackProducts = [
   {
     id: "obsidian-open-heart",
     category: "new",
@@ -53,6 +53,46 @@ const filters = [
   { id: "classic", label: "经典款式" },
   { id: "sport", label: "运动腕表" },
 ];
+
+const publicApiBaseUrl = (import.meta.env.VITE_PUBLIC_API_BASE_URL || "").replace(/\/$/, "");
+
+function resolveProductImage(image) {
+  if (!image) return "/assets/watch-obsidian.jpg";
+  return publicApiBaseUrl && image.startsWith("/uploads/") ? `${publicApiBaseUrl}${image}` : image;
+}
+
+function normalizeProduct(product) {
+  const category = ["new", "classic", "sport"].includes(product.websiteCategory) ? product.websiteCategory : "new";
+  const labels = { new: "全新到店", classic: "经典之选", sport: "运动精选" };
+  const specs = [
+    ["品牌", product.brand],
+    ["型号", product.model],
+    ["参考编号", product.referenceNumber],
+    ["表径", product.diameterMm ? `${product.diameterMm} mm` : null],
+    ["机芯", product.movement],
+    ["表壳", product.caseMaterial],
+    ["表带", product.strapMaterial],
+  ].filter(([, value]) => value);
+
+  return {
+    id: product.id,
+    category,
+    label: product.featured ? "店内精选" : labels[category],
+    name: product.displayName,
+    title: `${product.brand} ${product.model}`.trim(),
+    meta: [product.diameterMm ? `${product.diameterMm} mm` : null, product.movement || labels[category]].filter(Boolean).join(" · "),
+    image: resolveProductImage(product.coverImage),
+    description: product.description || `${product.brand} ${product.model} 经天时钟表珠宝团队挑选，欢迎预约到店了解腕表状况、配件及佩戴感。`,
+    specs: specs.length ? specs : [["款式", product.displayName]],
+  };
+}
+
+function ProductLoadState({ loading, error, hasProducts }) {
+  if (loading) return <div className="product-load-state" role="status">正在更新腕表目录…</div>;
+  if (!hasProducts) return <div className="product-load-state" role="status">暂时没有公开腕表。</div>;
+  if (error) return <p className="product-sync-note" role="status">暂时未能连接产品资料库，正在显示备用精选目录。</p>;
+  return null;
+}
 
 function BrandMark() {
   return (
@@ -150,10 +190,10 @@ function ProductCard({ product, openInquiry }) {
   );
 }
 
-function HomePage({ openInquiry }) {
+function HomePage({ openInquiry, products, productsLoading, productsError }) {
   const [filter, setFilter] = useState("all");
   const [subscribed, setSubscribed] = useState(false);
-  const visibleProducts = useMemo(() => filter === "all" ? products : products.filter((product) => product.category === filter), [filter]);
+  const visibleProducts = useMemo(() => filter === "all" ? products : products.filter((product) => product.category === filter), [filter, products]);
 
   return (
     <main id="main">
@@ -187,9 +227,12 @@ function HomePage({ openInquiry }) {
             <button key={item.id} type="button" role="tab" aria-selected={filter === item.id} onClick={() => setFilter(item.id)}>{item.label}</button>
           ))}
         </div>
-        <div className="product-grid" aria-live="polite">
-          {visibleProducts.map((product) => <ProductCard key={product.id} product={product} openInquiry={openInquiry} />)}
-        </div>
+        <ProductLoadState loading={productsLoading} error={productsError} hasProducts={products.length > 0} />
+        {!productsLoading && (
+          <div className="product-grid" aria-live="polite">
+            {visibleProducts.map((product) => <ProductCard key={product.id} product={product} openInquiry={openInquiry} />)}
+          </div>
+        )}
         <div className="view-all-row">
           <a className="button button-outline" href="#/catalogue">查看全部腕表</a>
         </div>
@@ -252,7 +295,7 @@ function HomePage({ openInquiry }) {
   );
 }
 
-function CataloguePage({ openInquiry }) {
+function CataloguePage({ openInquiry, products, productsLoading, productsError }) {
   return (
     <main id="main" className="catalogue-page">
       <section className="catalogue-hero">
@@ -262,15 +305,18 @@ function CataloguePage({ openInquiry }) {
         <p>浏览天时目前的精选系列。每一枚腕表都可进入详情页查看规格，并预约专人鉴赏。</p>
       </section>
       <section className="catalogue-products section-pad" aria-label="全部腕表目录">
-        <div className="product-grid catalogue-grid">
-          {products.map((product) => <ProductCard key={product.id} product={product} openInquiry={openInquiry} />)}
-        </div>
+        <ProductLoadState loading={productsLoading} error={productsError} hasProducts={products.length > 0} />
+        {!productsLoading && (
+          <div className="product-grid catalogue-grid">
+            {products.map((product) => <ProductCard key={product.id} product={product} openInquiry={openInquiry} />)}
+          </div>
+        )}
       </section>
     </main>
   );
 }
 
-function ProductDetailPage({ product, openInquiry }) {
+function ProductDetailPage({ product, products, openInquiry }) {
   const related = products.filter((item) => item.id !== product.id).slice(0, 3);
 
   return (
@@ -327,6 +373,19 @@ function ProductDetailPage({ product, openInquiry }) {
   );
 }
 
+function ProductRouteState({ loading }) {
+  return (
+    <main id="main" className="catalogue-page">
+      <section className="catalogue-hero">
+        <a className="back-link" href="/#collection">返回精选目录</a>
+        <p className="eyebrow">TIMING SELECT</p>
+        <h1>{loading ? "正在读取腕表" : "找不到此腕表"}</h1>
+        <p>{loading ? "正在从产品资料库更新最新资料与图片。" : "这款腕表可能已停止在网站显示，请返回目录查看现有精选。"}</p>
+      </section>
+    </main>
+  );
+}
+
 function SiteFooter() {
   return (
     <footer>
@@ -345,6 +404,9 @@ export function App() {
   const [dialogOpen, setDialogOpen] = useState(false);
   const [selectedProduct, setSelectedProduct] = useState("");
   const [route, setRoute] = useState(() => window.location.hash);
+  const [products, setProducts] = useState([]);
+  const [productsLoading, setProductsLoading] = useState(true);
+  const [productsError, setProductsError] = useState("");
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -364,6 +426,47 @@ export function App() {
     if (route.startsWith("#/")) window.scrollTo(0, 0);
   }, [route]);
 
+  useEffect(() => {
+    let active = true;
+
+    async function loadProducts({ quiet = false } = {}) {
+      if (!quiet && active) setProductsLoading(true);
+      try {
+        const response = await fetch(`${publicApiBaseUrl}/api/public/products`, {
+          cache: "no-store",
+          headers: { Accept: "application/json" },
+        });
+        if (!response.ok) throw new Error("产品资料读取失败");
+        const payload = await response.json();
+        if (!active) return;
+        setProducts((payload.products || []).map(normalizeProduct));
+        setProductsError("");
+      } catch (error) {
+        if (!active) return;
+        setProducts((current) => current.length ? current : fallbackProducts);
+        setProductsError(error instanceof Error ? error.message : "产品资料读取失败");
+      } finally {
+        if (active) setProductsLoading(false);
+      }
+    }
+
+    const refresh = () => loadProducts({ quiet: true });
+    const refreshWhenVisible = () => {
+      if (document.visibilityState === "visible") refresh();
+    };
+
+    loadProducts();
+    const interval = window.setInterval(refresh, 30000);
+    window.addEventListener("focus", refresh);
+    document.addEventListener("visibilitychange", refreshWhenVisible);
+    return () => {
+      active = false;
+      window.clearInterval(interval);
+      window.removeEventListener("focus", refresh);
+      document.removeEventListener("visibilitychange", refreshWhenVisible);
+    };
+  }, []);
+
   function openInquiry(product = "") {
     setSelectedProduct(product);
     setDialogOpen(true);
@@ -378,11 +481,13 @@ export function App() {
       <a className="skip-link" href="#main">跳到主要内容</a>
       <SiteHeader theme={theme} setTheme={setTheme} menuOpen={menuOpen} setMenuOpen={setMenuOpen} openInquiry={openInquiry} />
       {selectedDetailProduct ? (
-        <ProductDetailPage product={selectedDetailProduct} openInquiry={openInquiry} />
+        <ProductDetailPage product={selectedDetailProduct} products={products} openInquiry={openInquiry} />
+      ) : productId ? (
+        <ProductRouteState loading={productsLoading} />
       ) : route === "#/catalogue" ? (
-        <CataloguePage openInquiry={openInquiry} />
+        <CataloguePage openInquiry={openInquiry} products={products} productsLoading={productsLoading} productsError={productsError} />
       ) : (
-        <HomePage openInquiry={openInquiry} />
+        <HomePage openInquiry={openInquiry} products={products} productsLoading={productsLoading} productsError={productsError} />
       )}
       <SiteFooter />
       <InquiryDialog open={dialogOpen} onClose={() => setDialogOpen(false)} product={selectedProduct} />

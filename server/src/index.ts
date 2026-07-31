@@ -48,7 +48,7 @@ const imageUpload = multer({
   }
 });
 
-app.use(cors({ origin: config.adminOrigin, credentials: true }));
+app.use(cors({ origin: [config.adminOrigin, config.publicOrigin], credentials: true }));
 app.use(express.json({ limit: "2mb" }));
 app.use("/uploads", express.static(uploadsDirectory));
 
@@ -545,6 +545,33 @@ app.get("/api/public/pages/:slug", asyncRoute(async (req, res) => {
   });
   if (!page) return res.status(404).json({ error: "页面不存在" });
   res.json({ page });
+}));
+
+app.get("/api/public/products", asyncRoute(async (_req, res) => {
+  const products = await prisma.product.findMany({
+    where: { status: "ACTIVE", websiteVisible: true },
+    orderBy: [{ featured: "desc" }, { updatedAt: "desc" }],
+    select: {
+      id: true,
+      sku: true,
+      brand: true,
+      model: true,
+      displayName: true,
+      referenceNumber: true,
+      websiteCategory: true,
+      description: true,
+      movement: true,
+      caseMaterial: true,
+      strapMaterial: true,
+      diameterMm: true,
+      condition: true,
+      featured: true,
+      coverImage: true,
+      updatedAt: true
+    }
+  });
+  res.set("Cache-Control", "no-store");
+  res.json({ products });
 }));
 
 app.use((error: unknown, _req: Request, res: Response, _next: NextFunction) => {

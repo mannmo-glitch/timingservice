@@ -130,6 +130,17 @@ img { display: block; max-width: 100%; }
 .filter-row button[aria-selected="true"] { color: var(--ink); }
 .filter-row button[aria-selected="true"]::after { content: ""; position: absolute; right: 0; bottom: -1px; left: 0; height: 2px; background: var(--gold); }
 .product-grid { margin-top: 34px; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 18px; }
+.product-load-state {
+  margin-top: 34px;
+  min-height: 180px;
+  border: 1px solid var(--line);
+  display: grid;
+  place-items: center;
+  color: var(--ink-soft);
+  font-size: 13px;
+  letter-spacing: 0.06em;
+}
+.product-sync-note { margin: 28px 0 -16px; color: var(--ink-soft); font-size: 12px; }
 .product-card { min-width: 0; background: var(--surface); }
 .product-image-link { display: block; }
 .product-image-wrap { position: relative; aspect-ratio: 4 / 4.6; overflow: hidden; background: var(--surface-high); }

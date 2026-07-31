@@ -11,6 +11,16 @@ export default defineConfig({
   server: {
     host: "0.0.0.0",
     allowedHosts: ["terminal.local"],
+    proxy: {
+      "/api": {
+        target: "http://localhost:4180",
+        changeOrigin: true,
+      },
+      "/uploads": {
+        target: "http://localhost:4180",
+        changeOrigin: true,
+      },
+    },
     warmup: {
       clientFiles: ["./src/main.jsx"],
     },
