@@ -54,11 +54,36 @@ const filters = [
   { id: "sport", label: "运动腕表" },
 ];
 
+const fallbackPageSections = {
+  ANNOUNCEMENT: { heading: "香港尖沙咀 · 名表精选 · 欢迎预约鉴赏", ctaLabel: "预约到店", ctaUrl: "#visit", settings: {} },
+  HERO: { heading: "时间，值得|细意鉴赏。", body: "由经典传承到当代杰作，天时为你挑选每一枚值得收藏的腕表，并在尖沙咀提供专属鉴赏体验。", imageUrl: "/assets/hero-watch.png", ctaLabel: "探索腕表", ctaUrl: "#collection", settings: { eyebrow: "FINE WATCHES · HONG KONG", secondaryCtaLabel: "预约私人鉴赏", noteLabel: "CURATED IN", noteValue: "TSIM SHA TSUI" } },
+  TRUST: { settings: { item1Title: "严选名表", item1Body: "每枚腕表均由专人甄选", item2Title: "专业顾问", item2Body: "一对一选表及收藏建议", item3Title: "尖沙咀门店", item3Body: "繁华核心，方便到店鉴赏" } },
+  COLLECTION: { heading: "本周腕表精选", body: "每一枚腕表都有自己的性格。由日常佩戴到重要收藏，让我们为你寻找合适的一枚。", ctaLabel: "查看全部腕表", ctaUrl: "#/catalogue", settings: { eyebrow: "THE SELECTION" } },
+  EDITORIAL: { heading: "三种个性，一种准则。", body: "精准机芯、耐看比例、细腻工艺。我们以专业眼光，精选真正能陪伴时间的作品。", imageUrl: "/assets/collection-watches.png", ctaLabel: "寻找你的腕表", settings: { eyebrow: "SIGNATURE COLLECTION" } },
+  SERVICES: { heading: "不止选表，也照顾每一段时间。", body: "高级腕表需要知识，也需要耐心。我们由了解你的佩戴习惯开始，提供选购建议、基本检查与后续服务安排。", imageUrl: "/assets/atelier-watchmaker.png", settings: { eyebrow: "SERVICE & EXPERTISE", imageBadge: "MECHANICAL PRECISION", item1Title: "腕表选购顾问", item1Body: "根据风格、用途与预算，提供清晰而中肯的比较。", item2Title: "腕表状况检视", item2Body: "由外观、功能到配件资料，帮助你更全面了解腕表。", item3Title: "售后服务安排", item3Body: "提供保养与维修咨询，让珍藏长久保持最佳状态。" } },
+  ABOUT: { heading: "“好的腕表，不只记录时间；它记录一个人的选择。”", body: "天时钟表珠宝位于香港尖沙咀。我们相信真正的奢华不是张扬，而是清楚每一枚腕表的价值，并以诚恳专业的方式交到客人手上。", settings: { eyebrow: "OUR POINT OF VIEW" } },
+  VISIT: { heading: "到尖沙咀，慢慢挑一枚好表。", body: "欢迎预约私人鉴赏时段。告诉我们你感兴趣的品牌或款式，我们会预先准备。", ctaLabel: "预约到店鉴赏", settings: { eyebrow: "VISIT TIMING SERVICE", location: "香港 · 尖沙咀", locationNote: "详细地址将在预约确认后提供", hours: "每日营业", hoursNote: "敬请预约，以便安排专人接待", contact: "Facebook / 私人查询" } },
+  NEWSLETTER: { heading: "率先收到新货与收藏资讯", ctaLabel: "订阅", settings: { eyebrow: "PRIVATE LIST" } },
+  FOOTER: { heading: "香港尖沙咀高级钟表选购及专业顾问服务。", body: "© 2026 TIMING SERVICE. ALL RIGHTS RESERVED.", ctaLabel: "前往 Facebook 专页", ctaUrl: "https://www.facebook.com/people/%E5%A4%A9%E6%99%82%E9%90%98%E9%8C%B6%E7%8F%A0%E5%AF%B6-Timing-watch/61577717043550/", settings: { location: "HONG KONG · TSIM SHA TSUI" } }
+};
+
 const publicApiBaseUrl = (import.meta.env.VITE_PUBLIC_API_BASE_URL || "").replace(/\/$/, "");
 
 function resolveProductImage(image) {
   if (!image) return "/assets/watch-obsidian.jpg";
   return publicApiBaseUrl && image.startsWith("/uploads/") ? `${publicApiBaseUrl}${image}` : image;
+}
+
+function normalizePageSections(sections = []) {
+  return sections.reduce((result, section) => {
+    result[section.type] = {
+      ...(fallbackPageSections[section.type] || {}),
+      ...section,
+      imageUrl: section.imageUrl ? resolveProductImage(section.imageUrl) : fallbackPageSections[section.type]?.imageUrl || null,
+      settings: { ...(fallbackPageSections[section.type]?.settings || {}), ...(section.settings || {}) }
+    };
+    return result;
+  }, { ...fallbackPageSections });
 }
 
 function normalizeProduct(product) {
@@ -141,12 +166,13 @@ function InquiryDialog({ open, onClose, product }) {
   );
 }
 
-function SiteHeader({ theme, setTheme, menuOpen, setMenuOpen, openInquiry }) {
+function SiteHeader({ theme, setTheme, menuOpen, setMenuOpen, openInquiry, content }) {
+  const announcement = content.ANNOUNCEMENT;
   return (
     <>
       <div className="announcement">
-        <p>香港尖沙咀 · 名表精选 · 欢迎预约鉴赏</p>
-        <button type="button" onClick={() => openInquiry()}>预约到店</button>
+        <p>{announcement.heading}</p>
+        <button type="button" onClick={() => openInquiry()}>{announcement.ctaLabel}</button>
       </div>
       <header className="site-header">
         <BrandMark />
@@ -190,37 +216,43 @@ function ProductCard({ product, openInquiry }) {
   );
 }
 
-function HomePage({ openInquiry, products, productsLoading, productsError }) {
+function HomePage({ openInquiry, products, productsLoading, productsError, content }) {
   const [filter, setFilter] = useState("all");
   const [subscribed, setSubscribed] = useState(false);
   const visibleProducts = useMemo(() => filter === "all" ? products : products.filter((product) => product.category === filter), [filter, products]);
+  const hero = content.HERO;
+  const trust = content.TRUST.settings;
+  const collection = content.COLLECTION;
+  const editorial = content.EDITORIAL;
+  const services = content.SERVICES;
+  const about = content.ABOUT;
+  const visit = content.VISIT;
+  const newsletter = content.NEWSLETTER;
 
   return (
     <main id="main">
       <section className="hero" id="top" aria-labelledby="hero-title">
-        <img className="hero-image" src="/assets/hero-watch.png" alt="黑金机械腕表细节特写" />
+        <img className="hero-image" src={hero.imageUrl} alt="首页精选机械腕表" />
         <div className="hero-content">
-          <p className="eyebrow">FINE WATCHES · HONG KONG</p>
-          <h1 id="hero-title">时间，值得<br />细意鉴赏。</h1>
-          <p className="hero-copy">由经典传承到当代杰作，天时为你挑选每一枚值得收藏的腕表，并在尖沙咀提供专属鉴赏体验。</p>
+          <p className="eyebrow">{hero.settings.eyebrow}</p>
+          <h1 id="hero-title">{hero.heading.split("|").map((line) => <span key={line}>{line}</span>)}</h1>
+          <p className="hero-copy">{hero.body}</p>
           <div className="hero-actions">
-            <a className="button button-gold" href="#collection">探索腕表</a>
-            <button className="button button-ghost" type="button" onClick={() => openInquiry()}>预约私人鉴赏</button>
+            <a className="button button-gold" href={hero.ctaUrl}>{hero.ctaLabel}</a>
+            <button className="button button-ghost" type="button" onClick={() => openInquiry()}>{hero.settings.secondaryCtaLabel}</button>
           </div>
         </div>
-        <div className="hero-note"><span>CURATED IN</span><strong>TSIM SHA TSUI</strong></div>
+        <div className="hero-note"><span>{hero.settings.noteLabel}</span><strong>{hero.settings.noteValue}</strong></div>
       </section>
 
       <section className="trust-bar" aria-label="服务承诺">
-        <div><span>01</span><p><strong>严选名表</strong><small>每枚腕表均由专人甄选</small></p></div>
-        <div><span>02</span><p><strong>专业顾问</strong><small>一对一选表及收藏建议</small></p></div>
-        <div><span>03</span><p><strong>尖沙咀门店</strong><small>繁华核心，方便到店鉴赏</small></p></div>
+        {[1, 2, 3].map((number) => <div key={number}><span>0{number}</span><p><strong>{trust[`item${number}Title`]}</strong><small>{trust[`item${number}Body`]}</small></p></div>)}
       </section>
 
       <section className="collection section-pad" id="collection">
         <div className="section-heading">
-          <div><p className="eyebrow">THE SELECTION</p><h2>本周腕表精选</h2></div>
-          <p>每一枚腕表都有自己的性格。由日常佩戴到重要收藏，让我们为你寻找合适的一枚。</p>
+          <div><p className="eyebrow">{collection.settings.eyebrow}</p><h2>{collection.heading}</h2></div>
+          <p>{collection.body}</p>
         </div>
         <div className="filter-row" role="tablist" aria-label="筛选腕表">
           {filters.map((item) => (
@@ -234,60 +266,58 @@ function HomePage({ openInquiry, products, productsLoading, productsError }) {
           </div>
         )}
         <div className="view-all-row">
-          <a className="button button-outline" href="#/catalogue">查看全部腕表</a>
+          <a className="button button-outline" href={collection.ctaUrl}>{collection.ctaLabel}</a>
         </div>
       </section>
 
       <section className="editorial-banner" aria-labelledby="signature-title">
-        <img src="/assets/collection-watches.png" alt="三款精选机械腕表陈列" />
+        <img src={editorial.imageUrl} alt="精选机械腕表陈列" />
         <div className="editorial-copy">
-          <p className="eyebrow">SIGNATURE COLLECTION</p><h2 id="signature-title">三种个性，一种准则。</h2>
-          <p>精准机芯、耐看比例、细腻工艺。我们以专业眼光，精选真正能陪伴时间的作品。</p>
-          <button className="button button-light" type="button" onClick={() => openInquiry()}>寻找你的腕表</button>
+          <p className="eyebrow">{editorial.settings.eyebrow}</p><h2 id="signature-title">{editorial.heading}</h2>
+          <p>{editorial.body}</p>
+          <button className="button button-light" type="button" onClick={() => openInquiry()}>{editorial.ctaLabel}</button>
         </div>
       </section>
 
       <section className="craft section-pad" id="services">
-        <div className="craft-image"><img src="/assets/atelier-watchmaker.png" alt="钟表技师检查机械机芯" /><span>MECHANICAL PRECISION</span></div>
+        <div className="craft-image"><img src={services.imageUrl} alt="钟表专业服务" /><span>{services.settings.imageBadge}</span></div>
         <div className="craft-copy">
-          <p className="eyebrow">SERVICE & EXPERTISE</p><h2>不止选表，也照顾每一段时间。</h2>
-          <p>高级腕表需要知识，也需要耐心。我们由了解你的佩戴习惯开始，提供选购建议、基本检查与后续服务安排。</p>
+          <p className="eyebrow">{services.settings.eyebrow}</p><h2>{services.heading}</h2>
+          <p>{services.body}</p>
           <div className="service-list">
-            <article><span>01</span><div><h3>腕表选购顾问</h3><p>根据风格、用途与预算，提供清晰而中肯的比较。</p></div></article>
-            <article><span>02</span><div><h3>腕表状况检视</h3><p>由外观、功能到配件资料，帮助你更全面了解腕表。</p></div></article>
-            <article><span>03</span><div><h3>售后服务安排</h3><p>提供保养与维修咨询，让珍藏长久保持最佳状态。</p></div></article>
+            {[1, 2, 3].map((number) => <article key={number}><span>0{number}</span><div><h3>{services.settings[`item${number}Title`]}</h3><p>{services.settings[`item${number}Body`]}</p></div></article>)}
           </div>
         </div>
       </section>
 
       <section className="story section-pad" id="about">
-        <p className="eyebrow">OUR POINT OF VIEW</p>
-        <blockquote>“好的腕表，不只记录时间；它记录一个人的选择。”</blockquote>
-        <p className="story-copy">天时钟表珠宝位于香港尖沙咀。我们相信真正的奢华不是张扬，而是清楚每一枚腕表的价值，并以诚恳专业的方式交到客人手上。</p>
+        <p className="eyebrow">{about.settings.eyebrow}</p>
+        <blockquote>{about.heading}</blockquote>
+        <p className="story-copy">{about.body}</p>
       </section>
 
       <section className="visit section-pad" id="visit">
         <div className="visit-card">
-          <p className="eyebrow">VISIT TIMING SERVICE</p><h2>到尖沙咀，慢慢挑一枚好表。</h2>
-          <p>欢迎预约私人鉴赏时段。告诉我们你感兴趣的品牌或款式，我们会预先准备。</p>
-          <button className="button button-gold" type="button" onClick={() => openInquiry()}>预约到店鉴赏</button>
+          <p className="eyebrow">{visit.settings.eyebrow}</p><h2>{visit.heading}</h2>
+          <p>{visit.body}</p>
+          <button className="button button-gold" type="button" onClick={() => openInquiry()}>{visit.ctaLabel}</button>
         </div>
         <div className="visit-details">
-          <div><span>LOCATION</span><strong>香港 · 尖沙咀</strong><small>详细地址将在预约确认后提供</small></div>
-          <div><span>OPENING HOURS</span><strong>每日营业</strong><small>敬请预约，以便安排专人接待</small></div>
+          <div><span>LOCATION</span><strong>{visit.settings.location}</strong><small>{visit.settings.locationNote}</small></div>
+          <div><span>OPENING HOURS</span><strong>{visit.settings.hours}</strong><small>{visit.settings.hoursNote}</small></div>
           <div>
-            <span>CONTACT</span><strong>Facebook / 私人查询</strong>
+            <span>CONTACT</span><strong>{visit.settings.contact}</strong>
             <a href="https://www.facebook.com/people/%E5%A4%A9%E6%99%82%E9%90%98%E9%8C%B6%E7%8F%A0%E5%AF%B6-Timing-watch/61577717043550/" target="_blank" rel="noreferrer">前往 Facebook 专页</a>
           </div>
         </div>
       </section>
 
       <section className="newsletter">
-        <div><p className="eyebrow">PRIVATE LIST</p><h2>率先收到新货与收藏资讯</h2></div>
+        <div><p className="eyebrow">{newsletter.settings.eyebrow}</p><h2>{newsletter.heading}</h2></div>
         {subscribed ? <p className="subscribe-success">登记完成，谢谢你。</p> : (
           <form onSubmit={(event) => { event.preventDefault(); setSubscribed(true); }}>
             <label className="sr-only" htmlFor="email">电子邮箱</label>
-            <input id="email" type="email" placeholder="你的电子邮箱" required /><button type="submit">订阅</button>
+            <input id="email" type="email" placeholder="你的电子邮箱" required /><button type="submit">{newsletter.ctaLabel}</button>
           </form>
         )}
       </section>
@@ -386,14 +416,15 @@ function ProductRouteState({ loading }) {
   );
 }
 
-function SiteFooter() {
+function SiteFooter({ content }) {
+  const footer = content.FOOTER;
   return (
     <footer>
       <div className="footer-main">
-        <BrandMark /><p>香港尖沙咀高级钟表选购及专业顾问服务。</p>
+        <BrandMark /><p>{footer.heading}</p>
         <nav aria-label="页尾导航"><a href="/#collection">腕表精选</a><a href="/#services">专业服务</a><a href="/#about">关于天时</a><a href="/#visit">联系我们</a></nav>
       </div>
-      <div className="footer-bottom"><span>© 2026 TIMING SERVICE. ALL RIGHTS RESERVED.</span><span>HONG KONG · TSIM SHA TSUI</span></div>
+      <div className="footer-bottom"><span>{footer.body}</span><a href={footer.ctaUrl} target="_blank" rel="noreferrer">{footer.ctaLabel}</a><span>{footer.settings.location}</span></div>
     </footer>
   );
 }
@@ -407,6 +438,7 @@ export function App() {
   const [products, setProducts] = useState([]);
   const [productsLoading, setProductsLoading] = useState(true);
   const [productsError, setProductsError] = useState("");
+  const [pageContent, setPageContent] = useState(fallbackPageSections);
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -420,6 +452,29 @@ export function App() {
     };
     window.addEventListener("hashchange", handleHashChange);
     return () => window.removeEventListener("hashchange", handleHashChange);
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    async function loadPage() {
+      try {
+        const response = await fetch(`${publicApiBaseUrl}/api/public/pages/home`, { cache: "no-store", headers: { Accept: "application/json" } });
+        if (!response.ok) throw new Error("页面内容读取失败");
+        const payload = await response.json();
+        if (!active) return;
+        setPageContent(normalizePageSections(payload.page.sections));
+        if (payload.page.seoTitle) document.title = payload.page.seoTitle;
+        const meta = document.querySelector('meta[name="description"]');
+        if (meta && payload.page.seoDescription) meta.setAttribute("content", payload.page.seoDescription);
+      } catch {
+        if (active) setPageContent(fallbackPageSections);
+      }
+    }
+    loadPage();
+    const interval = window.setInterval(loadPage, 30000);
+    const onFocus = () => loadPage();
+    window.addEventListener("focus", onFocus);
+    return () => { active = false; window.clearInterval(interval); window.removeEventListener("focus", onFocus); };
   }, []);
 
   useEffect(() => {
@@ -479,7 +534,7 @@ export function App() {
   return (
     <div className="site-shell">
       <a className="skip-link" href="#main">跳到主要内容</a>
-      <SiteHeader theme={theme} setTheme={setTheme} menuOpen={menuOpen} setMenuOpen={setMenuOpen} openInquiry={openInquiry} />
+      <SiteHeader theme={theme} setTheme={setTheme} menuOpen={menuOpen} setMenuOpen={setMenuOpen} openInquiry={openInquiry} content={pageContent} />
       {selectedDetailProduct ? (
         <ProductDetailPage product={selectedDetailProduct} products={products} openInquiry={openInquiry} />
       ) : productId ? (
@@ -487,9 +542,9 @@ export function App() {
       ) : route === "#/catalogue" ? (
         <CataloguePage openInquiry={openInquiry} products={products} productsLoading={productsLoading} productsError={productsError} />
       ) : (
-        <HomePage openInquiry={openInquiry} products={products} productsLoading={productsLoading} productsError={productsError} />
+        <HomePage openInquiry={openInquiry} products={products} productsLoading={productsLoading} productsError={productsError} content={pageContent} />
       )}
-      <SiteFooter />
+      <SiteFooter content={pageContent} />
       <InquiryDialog open={dialogOpen} onClose={() => setDialogOpen(false)} product={selectedProduct} />
     </div>
   );

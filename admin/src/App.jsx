@@ -47,6 +47,9 @@ const websiteFilters = [
 const websiteCategoryLabel = (value) =>
   websiteFilters.find((filter) => filter.id === value)?.label || "未分类";
 
+const websiteOrigin = (import.meta.env.VITE_WEBSITE_ORIGIN || "http://localhost:4173").replace(/\/$/, "");
+const cmsPreviewImage = (url) => url?.startsWith("/assets/") ? `${websiteOrigin}${url}` : url;
+
 const money = (cents = 0) => new Intl.NumberFormat("zh-CN", {
   style: "currency", currency: "HKD", maximumFractionDigits: 0
 }).format(cents / 100);
@@ -127,10 +130,10 @@ function Login({ onLogin }) {
   );
 }
 
-function Modal({ title, children, onClose, wide = false }) {
+function Modal({ title, children, onClose, wide = false, cms = false }) {
   return (
     <div className="modal-backdrop" role="presentation" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <section className={`modal ${wide ? "modal-wide" : ""}`} role="dialog" aria-modal="true" aria-label={title}>
+      <section className={`modal ${wide ? "modal-wide" : ""} ${cms ? "modal-cms" : ""}`} role="dialog" aria-modal="true" aria-label={title}>
         <header><div><p className="eyebrow">TIMING ADMIN</p><h2>{title}</h2></div><button className="icon-button" onClick={onClose}><X /></button></header>
         {children}
       </section>
@@ -517,29 +520,84 @@ function OrderFields({ context, order }) {
     <label>订单备注<textarea name="notes" rows="3" defaultValue={order.notes || ""} placeholder="付款、交付或售后安排" /></label></>;
 }
 
+const cmsSectionConfig = {
+  ANNOUNCEMENT: { label: "顶部公告", description: "网站最顶部的提示与预约入口", cta: true },
+  HERO: { label: "首页主视觉", description: "第一屏标题、介绍、按钮及背景图片", image: true, cta: true, settings: [["eyebrow", "英文小标题"], ["secondaryCtaLabel", "第二按钮"], ["noteLabel", "右下角小标题"], ["noteValue", "右下角内容"]] },
+  TRUST: { label: "服务承诺", description: "主视觉下方三项服务重点", settings: [["item1Title", "第一项标题"], ["item1Body", "第一项说明"], ["item2Title", "第二项标题"], ["item2Body", "第二项说明"], ["item3Title", "第三项标题"], ["item3Body", "第三项说明"]] },
+  COLLECTION: { label: "腕表精选", description: "产品筛选区的标题及介绍", cta: true, settings: [["eyebrow", "英文小标题"]] },
+  EDITORIAL: { label: "品牌精选横幅", description: "腕表目录后的大型图片横幅", image: true, cta: true, settings: [["eyebrow", "英文小标题"]] },
+  SERVICES: { label: "专业服务", description: "服务介绍、图片及三项服务内容", image: true, settings: [["eyebrow", "英文小标题"], ["imageBadge", "图片标记"], ["item1Title", "第一项标题"], ["item1Body", "第一项说明"], ["item2Title", "第二项标题"], ["item2Body", "第二项说明"], ["item3Title", "第三项标题"], ["item3Body", "第三项说明"]] },
+  ABOUT: { label: "关于天时", description: "品牌观点与公司简介", settings: [["eyebrow", "英文小标题"]] },
+  VISIT: { label: "到店鉴赏", description: "预约、地址、营业时间及联络资料", cta: true, settings: [["eyebrow", "英文小标题"], ["location", "地点"], ["locationNote", "地点说明"], ["hours", "营业时间"], ["hoursNote", "营业说明"], ["contact", "联络方式"]] },
+  NEWSLETTER: { label: "电邮订阅", description: "订阅区标题、说明及按钮", cta: true, settings: [["eyebrow", "英文小标题"]] },
+  FOOTER: { label: "页尾 Footer", description: "页尾简介、版权、地区及 Facebook 链接", cta: true, settings: [["location", "页尾地区"]] }
+};
+
 function PageEditor({ page, onClose, onSaved }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [sections, setSections] = useState(() => page.sections.map((section) => ({ ...section, settings: section.settings || {} })));
+  const [uploading, setUploading] = useState("");
+
+  function updateSection(index, field, value) {
+    setSections((current) => current.map((section, sectionIndex) => sectionIndex === index ? { ...section, [field]: value } : section));
+  }
+
+  function updateSetting(index, key, value) {
+    setSections((current) => current.map((section, sectionIndex) => sectionIndex === index ? { ...section, settings: { ...(section.settings || {}), [key]: value } } : section));
+  }
+
+  async function uploadSectionImage(index, file) {
+    if (!file) return;
+    setUploading(sections[index].type);
+    setError("");
+    try {
+      const body = new FormData();
+      body.append("image", file);
+      const result = await api("/api/uploads/page", { method: "POST", body });
+      updateSection(index, "imageUrl", result.url);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setUploading("");
+    }
+  }
+
   async function submit(event) {
     event.preventDefault(); setBusy(true); setError("");
     const f = new FormData(event.currentTarget);
     try {
       await api(`/api/pages/${page.id}`, { method: "PATCH", body: JSON.stringify({
         title: f.get("title"), status: f.get("status"), seoTitle: f.get("seoTitle"), seoDescription: f.get("seoDescription"),
-        sections: page.sections.map((section, index) => ({
-          type: section.type, heading: f.get(`heading-${section.id}`), body: f.get(`body-${section.id}`),
-          imageUrl: section.imageUrl, ctaLabel: section.ctaLabel, ctaUrl: section.ctaUrl, sortOrder: index, settings: section.settings
+        sections: sections.map((section, index) => ({
+          type: section.type, heading: section.heading, body: section.body, imageUrl: section.imageUrl,
+          ctaLabel: section.ctaLabel, ctaUrl: section.ctaUrl, sortOrder: index, settings: section.settings
         }))
       }) });
       onSaved();
     } catch (err) { setError(err.message); } finally { setBusy(false); }
   }
-  return <Modal title={`编辑 ${page.title}`} onClose={onClose} wide><form className="modal-form" onSubmit={submit}>
-    <div className="form-grid"><label>页面名称<input name="title" defaultValue={page.title} required /></label><label>发布状态<select name="status" defaultValue={page.status}><option value="DRAFT">草稿</option><option value="PUBLISHED">已发布</option><option value="ARCHIVED">已归档</option></select></label>
-      <label>SEO 标题<input name="seoTitle" defaultValue={page.seoTitle || ""} /></label><label>SEO 描述<input name="seoDescription" defaultValue={page.seoDescription || ""} /></label></div>
-    <div className="section-editor"><p className="eyebrow">PAGE SECTIONS</p>{page.sections.map((section) => <fieldset key={section.id}><legend>{section.type}</legend>
-      <label>标题<input name={`heading-${section.id}`} defaultValue={section.heading || ""} /></label><label>内容<textarea name={`body-${section.id}`} rows="3" defaultValue={section.body || ""} /></label>
-    </fieldset>)}</div>{error && <p className="form-error">{error}</p>}<FormActions onClose={onClose} busy={busy} label="保存页面" /></form></Modal>;
+  return <Modal title={`编辑 ${page.title}`} onClose={onClose} wide cms><form className="modal-form cms-form" onSubmit={submit}>
+    <section className="cms-basics"><div><p className="eyebrow">PAGE SETTINGS</p><h3>页面与搜索设置</h3><p>这些资料控制后台名称、发布状态及搜索结果内容。</p></div>
+      <div className="form-grid"><label>页面名称<input name="title" defaultValue={page.title} required /></label><label>发布状态<select name="status" defaultValue={page.status}><option value="DRAFT">草稿</option><option value="PUBLISHED">已发布</option><option value="ARCHIVED">已归档</option></select></label>
+        <label>SEO 标题<input name="seoTitle" defaultValue={page.seoTitle || ""} /></label><label>SEO 描述<input name="seoDescription" defaultValue={page.seoDescription || ""} /></label></div>
+    </section>
+    <div className="cms-section-list"><div className="cms-list-heading"><div><p className="eyebrow">WEBSITE CONTENT</p><h3>按网页顺序编辑</h3></div><span>{sections.length} 个内容区块</span></div>
+      {sections.map((section, index) => {
+        const config = cmsSectionConfig[section.type] || { label: section.type, description: "网站内容区块" };
+        return <details className="cms-section-card" key={`${section.type}-${index}`} open={index === 1}>
+          <summary><span className="cms-order">{String(index + 1).padStart(2, "0")}</span>{section.imageUrl && <img src={cmsPreviewImage(section.imageUrl)} alt="" />}<div><strong>{config.label}</strong><small>{config.description}</small></div><ChevronRight size={18} /></summary>
+          <div className="cms-section-fields">
+            {config.image && <label className="cms-image-field"><span>区块图片</span><div>{section.imageUrl ? <img src={cmsPreviewImage(section.imageUrl)} alt={`${config.label}预览`} /> : <span className="image-upload-icon"><ImagePlus size={22} /></span>}<label className="secondary">{uploading === section.type ? "正在上传…" : "更换图片"}<input className="visually-hidden" type="file" accept="image/jpeg,image/png,image/webp" disabled={Boolean(uploading)} onChange={(event) => uploadSectionImage(index, event.target.files?.[0])} /></label></div></label>}
+            <div className="form-grid"><label>标题<input value={section.heading || ""} onChange={(event) => updateSection(index, "heading", event.target.value)} /></label><label>内容<textarea rows="3" value={section.body || ""} onChange={(event) => updateSection(index, "body", event.target.value)} /></label></div>
+            {config.cta && <div className="form-grid"><label>按钮文字<input value={section.ctaLabel || ""} onChange={(event) => updateSection(index, "ctaLabel", event.target.value)} /></label><label>按钮链接<input value={section.ctaUrl || ""} onChange={(event) => updateSection(index, "ctaUrl", event.target.value)} /></label></div>}
+            {config.settings?.length > 0 && <div className="cms-extra-fields"><p>更多内容</p><div className="form-grid">{config.settings.map(([key, label]) => <label key={key}>{label}<input value={section.settings?.[key] || ""} onChange={(event) => updateSetting(index, key, event.target.value)} /></label>)}</div></div>}
+          </div>
+        </details>;
+      })}
+    </div>
+    {error && <p className="form-error">{error}</p>}<div className="cms-save-bar"><span>保存后，已发布页面会同步更新前台内容。</span><FormActions onClose={onClose} busy={busy || Boolean(uploading)} label="保存并同步网站" /></div>
+  </form></Modal>;
 }
 
 export default function App() {

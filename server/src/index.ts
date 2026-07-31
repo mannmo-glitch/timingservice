@@ -135,6 +135,17 @@ app.post(
   }
 );
 
+app.post(
+  "/api/uploads/page",
+  requireAuth,
+  requireRole("ADMIN"),
+  imageUpload.single("image"),
+  (req, res) => {
+    if (!req.file) return res.status(400).json({ error: "请选择网站图片" });
+    return res.status(201).json({ url: `/uploads/${req.file.filename}`, filename: req.file.filename });
+  }
+);
+
 app.post("/api/auth/login", asyncRoute(async (req, res) => {
   const input = z.object({ email: z.string().email(), password: z.string().min(6) }).parse(req.body);
   const user = await prisma.user.findUnique({ where: { email: input.email.toLowerCase() } });

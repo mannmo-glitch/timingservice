@@ -148,6 +148,8 @@ td small { display: block; color: var(--muted); font-size: 9px; margin-top: 4px;
 .modal-backdrop { position: fixed; inset: 0; background: #090c09a8; display: grid; place-items: center; z-index: 50; padding: 22px; }
 .modal { width: min(540px, 100%); max-height: 92vh; overflow: auto; background: #f9f9f5; border: 1px solid #d5d7cf; box-shadow: 0 30px 100px #0005; }
 .modal-wide { width: min(850px, 100%); }
+.modal-cms { width: min(1120px, 100%); }
+.modal-cms > header { position: sticky; top: 0; z-index: 4; background: #f9f9f5; }
 .modal > header { padding: 24px 27px; border-bottom: 1px solid var(--line); display: flex; justify-content: space-between; align-items: flex-start; }
 .modal h2 { margin: 4px 0 0; font-size: 31px; }
 .icon-button { background: transparent; border: 0; padding: 4px; color: #686e65; }
@@ -185,6 +187,33 @@ td small { display: block; color: var(--muted); font-size: 9px; margin-top: 4px;
 .section-editor { display: grid; gap: 13px; }
 .section-editor fieldset { border: 1px solid var(--line); padding: 18px; display: grid; grid-template-columns: 1fr 1.5fr; gap: 15px; }
 .section-editor legend { color: var(--gold-deep); font-size: 9px; letter-spacing: .15em; padding: 0 7px; }
+.cms-form { gap: 28px; }
+.cms-basics { padding: 20px; border: 1px solid var(--line); background: #f3f3ee; display: grid; grid-template-columns: 230px 1fr; gap: 28px; }
+.cms-basics h3, .cms-list-heading h3 { margin: 6px 0; font-family: "Cormorant Garamond", "Songti SC", serif; font-size: 25px; }
+.cms-basics > div > p:last-child { color: var(--muted); font-size: 11px; line-height: 1.7; }
+.cms-section-list { display: grid; gap: 10px; }
+.cms-list-heading { display: flex; align-items: end; justify-content: space-between; margin-bottom: 4px; }
+.cms-list-heading span { color: var(--muted); font-size: 10px; }
+.cms-section-card { border: 1px solid var(--line); background: #fff; }
+.cms-section-card summary { min-height: 76px; padding: 12px 16px; display: grid; grid-template-columns: 34px 58px 1fr 20px; align-items: center; gap: 14px; cursor: pointer; list-style: none; }
+.cms-section-card summary::-webkit-details-marker { display: none; }
+.cms-section-card summary > img { width: 58px; height: 48px; object-fit: cover; background: var(--ink); }
+.cms-section-card summary > div { display: grid; gap: 4px; }
+.cms-section-card summary strong { font-size: 13px; }
+.cms-section-card summary small { color: var(--muted); font-size: 10px; }
+.cms-section-card summary > svg { transition: transform .2s; }
+.cms-section-card[open] summary > svg { transform: rotate(90deg); }
+.cms-order { color: var(--gold-deep); font-family: "Cormorant Garamond", serif; font-size: 16px; }
+.cms-section-card summary:not(:has(img)) { grid-template-columns: 34px 1fr 20px; }
+.cms-section-fields { padding: 20px; border-top: 1px solid var(--line); display: grid; gap: 18px; background: #fafaf7; }
+.cms-image-field > div { display: flex; align-items: center; gap: 14px; padding: 12px; border: 1px solid var(--line); background: #fff; }
+.cms-image-field img { width: 150px; height: 82px; object-fit: cover; }
+.cms-image-field .secondary { width: max-content; cursor: pointer; }
+.cms-extra-fields { padding-top: 17px; border-top: 1px solid var(--line); }
+.cms-extra-fields > p { margin: 0 0 13px; color: var(--gold-deep); font-size: 9px; letter-spacing: .15em; text-transform: uppercase; }
+.cms-save-bar { position: sticky; bottom: -26px; z-index: 3; margin: 0 -27px -26px; padding: 16px 27px; border-top: 1px solid var(--line); background: #f9f9f5; display: flex; align-items: center; justify-content: space-between; gap: 20px; }
+.cms-save-bar > span { color: var(--muted); font-size: 10px; }
+.cms-save-bar .form-actions { border: 0; padding: 0; }
 .toast { position: fixed; right: 24px; bottom: 24px; z-index: 60; border: 0; background: var(--ink); color: #fff; padding: 14px 16px; display: flex; align-items: center; gap: 16px; font-size: 11px; box-shadow: 0 12px 40px #0003; }
 
 @media (max-width: 1100px) {
@@ -217,6 +246,7 @@ td small { display: block; color: var(--muted); font-size: 9px; margin-top: 4px;
   .product-toolbar > .primary { align-self: flex-start; order: -1; margin-bottom: 20px; }
   .filter-tabs { gap: 24px; margin-top: 13px; }
   .form-grid, .section-editor fieldset { grid-template-columns: 1fr; }
+  .cms-basics { grid-template-columns: 1fr; }
   .document-summary { grid-template-columns: 1fr; }
   .document-summary > div { border-right: 0; border-bottom: 1px solid var(--line); }
   .document-summary > div:last-child { border-bottom: 0; }
