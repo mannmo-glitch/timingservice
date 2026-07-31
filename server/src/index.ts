@@ -122,7 +122,7 @@ app.get("/api/health", (_req, res) => {
 app.post(
   "/api/uploads/product",
   requireAuth,
-  requireRole("ADMIN", "INVENTORY"),
+  requireRole("ADMIN"),
   imageUpload.single("image"),
   (req, res) => {
     if (!req.file) {
@@ -200,13 +200,13 @@ app.get("/api/products", requireAuth, asyncRoute(async (req, res) => {
   res.json({ products });
 }));
 
-app.post("/api/products", requireAuth, requireRole("ADMIN", "INVENTORY"), asyncRoute(async (req: AuthedRequest, res) => {
+app.post("/api/products", requireAuth, requireRole("ADMIN"), asyncRoute(async (req: AuthedRequest, res) => {
   const product = await prisma.product.create({ data: productInput.parse(req.body) });
   await prisma.auditLog.create({ data: { userId: req.user!.sub, action: "CREATE", entityType: "Product", entityId: product.id } });
   res.status(201).json({ product });
 }));
 
-app.patch("/api/products/:id", requireAuth, requireRole("ADMIN", "INVENTORY", "EDITOR"), asyncRoute(async (req: AuthedRequest, res) => {
+app.patch("/api/products/:id", requireAuth, requireRole("ADMIN"), asyncRoute(async (req: AuthedRequest, res) => {
   const product = await prisma.product.update({ where: { id: String(req.params.id) }, data: productInput.partial().parse(req.body) });
   await prisma.auditLog.create({ data: { userId: req.user!.sub, action: "UPDATE", entityType: "Product", entityId: product.id } });
   res.json({ product });
@@ -245,7 +245,7 @@ app.get("/api/customers", requireAuth, asyncRoute(async (_req, res) => {
   res.json({ customers });
 }));
 
-app.post("/api/customers", requireAuth, requireRole("ADMIN", "SALES"), asyncRoute(async (req: AuthedRequest, res) => {
+app.post("/api/customers", requireAuth, requireRole("ADMIN"), asyncRoute(async (req: AuthedRequest, res) => {
   const customer = await prisma.customer.create({
     data: { ...customerInput.parse(req.body), customerNumber: await nextCustomerNumber() }
   });
@@ -253,7 +253,7 @@ app.post("/api/customers", requireAuth, requireRole("ADMIN", "SALES"), asyncRout
   res.status(201).json({ customer });
 }));
 
-app.patch("/api/customers/:id", requireAuth, requireRole("ADMIN", "SALES"), asyncRoute(async (req: AuthedRequest, res) => {
+app.patch("/api/customers/:id", requireAuth, requireRole("ADMIN"), asyncRoute(async (req: AuthedRequest, res) => {
   const customer = await prisma.customer.update({
     where: { id: String(req.params.id) },
     data: customerInput.partial().parse(req.body)
@@ -271,7 +271,7 @@ app.delete("/api/customers/:id", requireAuth, requireRole("ADMIN"), asyncRoute(a
   res.json({ ok: true });
 }));
 
-app.get("/api/users", requireAuth, requireRole("ADMIN"), asyncRoute(async (_req, res) => {
+app.get("/api/users", requireAuth, asyncRoute(async (_req, res) => {
   const users = await prisma.user.findMany({
     where: { deletedAt: null },
     select: { id: true, name: true, email: true, role: true, active: true, lastLoginAt: true, createdAt: true },
@@ -285,7 +285,7 @@ app.post("/api/users", requireAuth, requireRole("ADMIN"), asyncRoute(async (req:
     name: z.string().min(1),
     email: z.string().email(),
     password: z.string().min(8),
-    role: z.enum(["ADMIN", "SALES", "INVENTORY", "EDITOR"])
+    role: z.enum(["ADMIN", "VIEWER"])
   }).parse(req.body);
   const user = await prisma.user.create({
     data: { name: input.name, email: input.email.toLowerCase(), passwordHash: await bcrypt.hash(input.password, 12), role: input.role }
@@ -298,11 +298,14 @@ app.patch("/api/users/:id", requireAuth, requireRole("ADMIN"), asyncRoute(async 
   const input = z.object({
     name: z.string().min(1).optional(),
     email: z.string().email().optional(),
-    role: z.enum(["ADMIN", "SALES", "INVENTORY", "EDITOR"]).optional(),
+    role: z.enum(["ADMIN", "VIEWER"]).optional(),
     active: z.boolean().optional()
   }).parse(req.body);
   if (String(req.params.id) === req.user!.sub && input.active === false) {
     return res.status(400).json({ error: "不能停用当前登录账号" });
+  }
+  if (String(req.params.id) === req.user!.sub && input.role && input.role !== "ADMIN") {
+    return res.status(400).json({ error: "不能更改当前登录账号的管理员角色" });
   }
   const user = await prisma.user.update({
     where: { id: String(req.params.id) },
@@ -328,7 +331,7 @@ app.get("/api/inventory", requireAuth, asyncRoute(async (_req, res) => {
   res.json({ units, locations });
 }));
 
-app.post("/api/inventory", requireAuth, requireRole("ADMIN", "INVENTORY"), asyncRoute(async (req: AuthedRequest, res) => {
+app.post("/api/inventory", requireAuth, requireRole("ADMIN"), asyncRoute(async (req: AuthedRequest, res) => {
   const input = z.object({
     productId: z.string(),
     serialNumber: z.string().optional().nullable(),
@@ -346,7 +349,7 @@ app.post("/api/inventory", requireAuth, requireRole("ADMIN", "INVENTORY"), async
   res.status(201).json({ unit });
 }));
 
-app.patch("/api/inventory/:id/status", requireAuth, requireRole("ADMIN", "INVENTORY", "SALES"), asyncRoute(async (req: AuthedRequest, res) => {
+app.patch("/api/inventory/:id/status", requireAuth, requireRole("ADMIN"), asyncRoute(async (req: AuthedRequest, res) => {
   const input = z.object({
     status: z.enum(["IN_STOCK", "RESERVED", "SOLD", "SERVICE", "TRANSFER"]),
     locationId: z.string().optional(),
@@ -383,7 +386,7 @@ app.get("/api/quotes", requireAuth, asyncRoute(async (_req, res) => {
   res.json({ quotes });
 }));
 
-app.post("/api/quotes", requireAuth, requireRole("ADMIN", "SALES"), asyncRoute(async (req: AuthedRequest, res) => {
+app.post("/api/quotes", requireAuth, requireRole("ADMIN"), asyncRoute(async (req: AuthedRequest, res) => {
   const input = quoteInput.parse(req.body);
   const { items, subtotalCents, totalCents } = quoteTotals(input);
   if (totalCents < 0) return res.status(400).json({ error: "折扣不能高于报价金额" });
@@ -404,7 +407,7 @@ app.post("/api/quotes", requireAuth, requireRole("ADMIN", "SALES"), asyncRoute(a
   res.status(201).json({ quote });
 }));
 
-app.patch("/api/quotes/:id", requireAuth, requireRole("ADMIN", "SALES"), asyncRoute(async (req: AuthedRequest, res) => {
+app.patch("/api/quotes/:id", requireAuth, requireRole("ADMIN"), asyncRoute(async (req: AuthedRequest, res) => {
   const input = quoteInput.parse(req.body);
   const { items, subtotalCents, totalCents } = quoteTotals(input);
   if (totalCents < 0) return res.status(400).json({ error: "折扣不能高于报价金额" });
@@ -435,7 +438,7 @@ app.delete("/api/quotes/:id", requireAuth, requireRole("ADMIN"), asyncRoute(asyn
   res.json({ ok: true });
 }));
 
-app.post("/api/quotes/:id/convert", requireAuth, requireRole("ADMIN", "SALES"), asyncRoute(async (req: AuthedRequest, res) => {
+app.post("/api/quotes/:id/convert", requireAuth, requireRole("ADMIN"), asyncRoute(async (req: AuthedRequest, res) => {
   const quote = await prisma.quote.findFirstOrThrow({ where: { id: String(req.params.id), deletedAt: null }, include: { items: true } });
   const order = await prisma.order.create({
     data: {
@@ -474,7 +477,7 @@ app.get("/api/orders", requireAuth, asyncRoute(async (_req, res) => {
   res.json({ orders });
 }));
 
-app.patch("/api/orders/:id", requireAuth, requireRole("ADMIN", "SALES"), asyncRoute(async (req: AuthedRequest, res) => {
+app.patch("/api/orders/:id", requireAuth, requireRole("ADMIN"), asyncRoute(async (req: AuthedRequest, res) => {
   const input = z.object({
     customerId: z.string(),
     status: z.enum(["DRAFT", "CONFIRMED", "COMPLETED", "CANCELLED"]),
@@ -507,7 +510,7 @@ app.get("/api/pages", requireAuth, asyncRoute(async (_req, res) => {
   res.json({ pages });
 }));
 
-app.patch("/api/pages/:id", requireAuth, requireRole("ADMIN", "EDITOR"), asyncRoute(async (req: AuthedRequest, res) => {
+app.patch("/api/pages/:id", requireAuth, requireRole("ADMIN"), asyncRoute(async (req: AuthedRequest, res) => {
   const input = z.object({
     title: z.string().min(1).optional(),
     status: z.enum(["DRAFT", "PUBLISHED", "ARCHIVED"]).optional(),

@@ -26,7 +26,7 @@ async function main() {
   await prisma.user.upsert({
     where: { email: "sales@timingservice.hk" },
     update: {},
-    create: { email: "sales@timingservice.hk", name: "陈小姐", role: "SALES", passwordHash: salesHash }
+    create: { email: "sales@timingservice.hk", name: "陈小姐", role: "VIEWER", passwordHash: salesHash }
   });
 
   const showroom = await prisma.inventoryLocation.upsert({

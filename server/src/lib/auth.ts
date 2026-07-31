@@ -5,7 +5,7 @@ import { prisma } from "./prisma";
 
 type TokenPayload = {
   sub: string;
-  role: "ADMIN" | "SALES" | "INVENTORY" | "EDITOR";
+  role: "ADMIN" | "VIEWER";
   email: string;
 };
 
@@ -42,7 +42,7 @@ export async function requireAuth(req: AuthedRequest, res: Response, next: NextF
     const payload = jwt.verify(token, config.jwtSecret) as TokenPayload;
     const user = await prisma.user.findFirst({ where: { id: payload.sub, active: true, deletedAt: null } });
     if (!user) return res.status(401).json({ error: "账号已停用" });
-    req.user = payload;
+    req.user = { ...payload, role: user.role };
     next();
   } catch {
     return res.status(401).json({ error: "登录已过期，请重新登录" });

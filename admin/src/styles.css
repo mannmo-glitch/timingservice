@@ -234,3 +234,14 @@ td small { display: block; color: var(--muted); font-size: 9px; margin-top: 4px;
   .image-upload > img { width: 56px; height: 68px; }
   .image-upload-action { display: none; }
 }
+.readonly-notice {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 18px;
+  padding: 12px 14px;
+  border: 1px solid #d8c28f;
+  background: #fffaf0;
+  color: #6f5520;
+  font-size: 13px;
+}

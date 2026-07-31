@@ -33,8 +33,8 @@ const statusText = {
   SENT: "已发送", ACCEPTED: "已接受", EXPIRED: "已过期", CANCELLED: "已取消",
   CONFIRMED: "已确认", COMPLETED: "已完成", UNPAID: "未付款", PARTIAL: "部分付款",
   PAID: "已付款", REFUNDED: "已退款", UNFULFILLED: "待安排", DELIVERED: "已交付",
-  PUBLISHED: "已发布", ADMIN: "管理员", SALES: "销售顾问",
-  INVENTORY: "库存管理", EDITOR: "内容编辑"
+  PUBLISHED: "已发布", ADMIN: "普通管理员", VIEWER: "只可浏览",
+  SALES: "只可浏览", INVENTORY: "只可浏览", EDITOR: "只可浏览"
 };
 
 const websiteFilters = [
@@ -205,7 +205,7 @@ function Loading() {
   return <div className="loading"><RefreshCw className="spin" /><span>正在读取资料…</span></div>;
 }
 
-function Products({ data, openCreate, openEdit, openDelete, canDelete }) {
+function Products({ data, openCreate, openEdit, openDelete, canManage }) {
   const [filter, setFilter] = useState("all");
   const filteredProducts = (data || []).filter((product) =>
     filter === "all" || product.websiteCategory === filter
@@ -229,7 +229,7 @@ function Products({ data, openCreate, openEdit, openDelete, canDelete }) {
           ))}
         </nav>
       </div>
-      <button className="primary" onClick={openCreate}><Plus size={16} />新增产品</button>
+      {canManage && <button className="primary" onClick={openCreate}><Plus size={16} />新增产品</button>}
     </header>
     {!data ? <Loading /> : <div className="table-wrap"><table>
       <thead><tr><th>产品</th><th>品牌／型号</th><th>参考编号</th><th>售价</th><th>库存</th><th>网站分类</th><th>网站</th><th>状态</th><th>操作</th></tr></thead>
@@ -238,57 +238,57 @@ function Products({ data, openCreate, openEdit, openDelete, canDelete }) {
         <td>{product.brand}<small>{product.model}</small></td><td>{product.referenceNumber || "—"}</td>
         <td className="money">{money(product.retailPriceCents)}</td><td>{product.inventoryUnits.filter((u) => u.status === "IN_STOCK").length}</td>
         <td>{websiteCategoryLabel(product.websiteCategory)}</td><td>{product.websiteVisible ? "显示" : "隐藏"}</td><td><Badge value={product.status} /></td>
-        <td><div className="row-actions"><button type="button" onClick={() => openEdit(product)}><Pencil size={14} />编辑</button>{canDelete && <button type="button" className="delete-action" onClick={() => openDelete(product)}><Trash2 size={14} />删除</button>}</div></td>
+        <td>{canManage ? <div className="row-actions"><button type="button" onClick={() => openEdit(product)}><Pencil size={14} />编辑</button><button type="button" className="delete-action" onClick={() => openDelete(product)}><Trash2 size={14} />删除</button></div> : <span className="muted">只可浏览</span>}</td>
       </tr>)}</tbody>
     </table></div>}
     {data && !filteredProducts.length && <Empty text="这个分类暂时没有产品" />}
   </section>;
 }
 
-function Customers({ data, openCreate, openEdit, openDelete, canDelete }) {
+function Customers({ data, openCreate, openEdit, openDelete, canManage }) {
   return <section className="panel">
-    <PanelHead eyebrow="CUSTOMER DATABASE" title={`${data?.length || 0} 位客户`} action={<button className="primary" onClick={openCreate}><Plus size={16} />新增客户</button>} />
+    <PanelHead eyebrow="CUSTOMER DATABASE" title={`${data?.length || 0} 位客户`} action={canManage && <button className="primary" onClick={openCreate}><Plus size={16} />新增客户</button>} />
     {!data ? <Loading /> : <div className="table-wrap"><table>
       <thead><tr><th>客户</th><th>联络方式</th><th>偏好渠道</th><th>报价</th><th>订单</th><th>最近更新</th><th>操作</th></tr></thead>
       <tbody>{data.map((customer) => <tr key={customer.id}>
         <td><strong>{customer.name}</strong><small>{customer.customerNumber}{customer.companyName ? ` · ${customer.companyName}` : ""}</small></td>
         <td>{customer.phone || customer.email || "—"}<small>{customer.email}</small></td><td>{customer.preferredContact}</td>
         <td>{customer._count.quotes}</td><td>{customer._count.orders}</td><td>{date(customer.updatedAt)}</td>
-        <td><div className="row-actions"><button type="button" onClick={() => openEdit(customer)}><Pencil size={14} />编辑</button>{canDelete && <button type="button" className="delete-action" onClick={() => openDelete(customer)}><Trash2 size={14} />删除</button>}</div></td>
+        <td>{canManage ? <div className="row-actions"><button type="button" onClick={() => openEdit(customer)}><Pencil size={14} />编辑</button><button type="button" className="delete-action" onClick={() => openDelete(customer)}><Trash2 size={14} />删除</button></div> : <span className="muted">只可浏览</span>}</td>
       </tr>)}</tbody>
     </table></div>}
   </section>;
 }
 
-function Users({ data, openCreate, openEdit, openDelete, currentUserId }) {
+function Users({ data, openCreate, openEdit, openDelete, currentUserId, canManage }) {
   return <section className="panel">
-    <PanelHead eyebrow="ACCESS CONTROL" title={`${data?.length || 0} 个员工账号`} action={<button className="primary" onClick={openCreate}><Plus size={16} />新增用户</button>} />
+    <PanelHead eyebrow="ACCESS CONTROL" title={`${data?.length || 0} 个员工账号`} action={canManage && <button className="primary" onClick={openCreate}><Plus size={16} />新增用户</button>} />
     {!data ? <Loading /> : <div className="table-wrap"><table>
       <thead><tr><th>用户</th><th>角色</th><th>状态</th><th>最后登录</th><th>操作</th></tr></thead>
       <tbody>{data.map((user) => <tr key={user.id}>
         <td><strong>{user.name}</strong><small>{user.email}</small></td><td><Badge value={user.role} /></td>
         <td><span className={`live-dot ${user.active ? "" : "off"}`} />{user.active ? "启用" : "停用"}</td>
-        <td>{date(user.lastLoginAt)}</td><td><div className="row-actions"><button type="button" onClick={() => openEdit(user)}><Pencil size={14} />编辑</button>{user.id !== currentUserId && <button type="button" className="delete-action" onClick={() => openDelete(user)}><Trash2 size={14} />删除</button>}</div></td>
+        <td>{date(user.lastLoginAt)}</td><td>{canManage ? <div className="row-actions"><button type="button" onClick={() => openEdit(user)}><Pencil size={14} />编辑</button>{user.id !== currentUserId && <button type="button" className="delete-action" onClick={() => openDelete(user)}><Trash2 size={14} />删除</button>}</div> : <span className="muted">只可浏览</span>}</td>
       </tr>)}</tbody>
     </table></div>}
   </section>;
 }
 
-function Quotes({ data, openCreate, openEdit, openDelete, convert, canDelete }) {
+function Quotes({ data, openCreate, openEdit, openDelete, convert, canManage }) {
   return <section className="panel">
-    <PanelHead eyebrow="QUOTATIONS" title={`${data?.length || 0} 份报价`} action={<button className="primary" onClick={openCreate}><Plus size={16} />建立报价</button>} />
+    <PanelHead eyebrow="QUOTATIONS" title={`${data?.length || 0} 份报价`} action={canManage && <button className="primary" onClick={openCreate}><Plus size={16} />建立报价</button>} />
     {!data ? <Loading /> : <div className="table-wrap"><table>
       <thead><tr><th>报价编号</th><th>客户</th><th>项目</th><th>金额</th><th>有效期</th><th>状态</th><th>操作</th></tr></thead>
       <tbody>{data.map((quote) => <tr key={quote.id}>
         <td><strong>{quote.quoteNumber}</strong><small>{quote.owner.name}</small></td><td>{quote.customer.name}</td>
         <td>{quote.items.length}</td><td className="money">{money(quote.totalCents)}</td><td>{date(quote.validUntil)}</td>
-        <td><Badge value={quote.status} /></td><td><div className="row-actions">{quote.status !== "ACCEPTED" && <button type="button" className="promote-action" onClick={() => convert(quote)}>转为订单</button>}<button type="button" onClick={() => openEdit(quote)}><Pencil size={14} />编辑</button>{canDelete && <button type="button" className="delete-action" onClick={() => openDelete(quote)}><Trash2 size={14} />删除</button>}</div></td>
+        <td><Badge value={quote.status} /></td><td>{canManage ? <div className="row-actions">{quote.status !== "ACCEPTED" && <button type="button" className="promote-action" onClick={() => convert(quote)}>转为订单</button>}<button type="button" onClick={() => openEdit(quote)}><Pencil size={14} />编辑</button><button type="button" className="delete-action" onClick={() => openDelete(quote)}><Trash2 size={14} />删除</button></div> : <span className="muted">只可浏览</span>}</td>
       </tr>)}</tbody>
     </table></div>}
   </section>;
 }
 
-function Orders({ data, openEdit, openDelete, canDelete }) {
+function Orders({ data, openEdit, openDelete, canManage }) {
   return <section className="panel">
     <PanelHead eyebrow="SALES ORDERS" title={`${data?.length || 0} 张订单`} />
     {!data ? <Loading /> : data.length ? <div className="table-wrap"><table>
@@ -297,33 +297,33 @@ function Orders({ data, openEdit, openDelete, canDelete }) {
         <td><strong>{order.orderNumber}</strong><small>{order.owner.name}</small></td><td>{order.customer.name}</td>
         <td className="money">{money(order.totalCents)}</td><td><Badge value={order.paymentStatus} /></td>
         <td>{statusText[order.fulfillmentStatus] || order.fulfillmentStatus}</td><td><Badge value={order.status} /></td><td>{date(order.createdAt)}</td>
-        <td><div className="row-actions"><button type="button" onClick={() => openEdit(order)}><Pencil size={14} />编辑</button>{canDelete && <button type="button" className="delete-action" onClick={() => openDelete(order)}><Trash2 size={14} />删除</button>}</div></td>
+        <td>{canManage ? <div className="row-actions"><button type="button" onClick={() => openEdit(order)}><Pencil size={14} />编辑</button><button type="button" className="delete-action" onClick={() => openDelete(order)}><Trash2 size={14} />删除</button></div> : <span className="muted">只可浏览</span>}</td>
       </tr>)}</tbody>
     </table></div> : <Empty text="报价获接受后，可转换成正式订单" />}
   </section>;
 }
 
-function Inventory({ data, openCreate, changeStatus }) {
+function Inventory({ data, openCreate, changeStatus, canManage }) {
   return <section className="panel">
-    <PanelHead eyebrow="SERIALIZED INVENTORY" title={`${data?.units?.length || 0} 件实物库存`} action={<button className="primary" onClick={openCreate}><Plus size={16} />收货入库</button>} />
+    <PanelHead eyebrow="SERIALIZED INVENTORY" title={`${data?.units?.length || 0} 件实物库存`} action={canManage && <button className="primary" onClick={openCreate}><Plus size={16} />收货入库</button>} />
     {!data ? <Loading /> : <div className="table-wrap"><table>
       <thead><tr><th>腕表</th><th>序号</th><th>存放位置</th><th>成本</th><th>状态</th><th>快速操作</th></tr></thead>
       <tbody>{data.units.map((unit) => <tr key={unit.id}>
         <td><strong>{unit.product.displayName}</strong><small>{unit.product.sku}</small></td><td>{unit.serialNumber || "未记录"}</td>
         <td>{unit.location.name}</td><td className="money">{money(unit.acquisitionCostCents)}</td><td><Badge value={unit.status} /></td>
-        <td className="action-row">{unit.status === "IN_STOCK" && <><button className="text-button" onClick={() => changeStatus(unit, "RESERVED")}>预留</button><button className="text-button" onClick={() => changeStatus(unit, "SOLD")}>售出</button></>}</td>
+        <td className="action-row">{canManage ? unit.status === "IN_STOCK" && <><button className="text-button" onClick={() => changeStatus(unit, "RESERVED")}>预留</button><button className="text-button" onClick={() => changeStatus(unit, "SOLD")}>售出</button></> : <span className="muted">只可浏览</span>}</td>
       </tr>)}</tbody>
     </table></div>}
   </section>;
 }
 
-function Pages({ data, openEdit }) {
+function Pages({ data, openEdit, canManage }) {
   return <div className="content-grid">
     {data?.map((page) => <article className="page-card" key={page.id}>
       <div className="page-preview"><Sparkles size={22} /><span>/{page.slug}</span></div>
       <div className="page-card-body"><Badge value={page.status} /><h2>{page.title}</h2><p>{page.seoDescription || "尚未填写 SEO 描述"}</p>
         <div><span>{page.sections.length} 个内容区块</span><span>更新于 {date(page.updatedAt)}</span></div>
-        <button className="secondary full" onClick={() => openEdit(page)}><FilePenLine size={16} />编辑页面</button>
+        {canManage && <button className="secondary full" onClick={() => openEdit(page)}><FilePenLine size={16} />编辑页面</button>}
       </div>
     </article>)}
   </div>;
@@ -378,7 +378,8 @@ function CreateForm({ type, context, product, record, currentUserId, onClose, on
         preferredContact: f.get("preferredContact"), notes: f.get("notes")
       }) });
       if (type === "user") {
-        const userPayload = { name: f.get("name"), email: f.get("email"), role: f.get("role"), active: f.get("active") !== "false" };
+        const userPayload = { name: f.get("name"), email: f.get("email"), active: f.get("active") !== "false" };
+        if (f.get("role")) userPayload.role = f.get("role");
         if (!isEditingRecord) userPayload.password = f.get("password");
         await api(isEditingRecord ? `/api/users/${record.id}` : "/api/users", { method: isEditingRecord ? "PATCH" : "POST", body: JSON.stringify(userPayload) });
       }
@@ -440,7 +441,7 @@ function CreateForm({ type, context, product, record, currentUserId, onClose, on
         <label>电话<input name="phone" defaultValue={record?.phone || ""} /></label><label>WhatsApp<input name="whatsapp" defaultValue={record?.whatsapp || ""} /></label><label>首选联络<select name="preferredContact" defaultValue={record?.preferredContact || "WHATSAPP"}><option>WHATSAPP</option><option>PHONE</option><option>EMAIL</option></select></label></div>
         <label>备注<textarea name="notes" rows="3" defaultValue={record?.notes || ""} /></label></>}
       {type === "user" && <div className="form-grid one"><label>姓名<input name="name" required defaultValue={record?.name || ""} /></label><label>电邮<input name="email" type="email" required defaultValue={record?.email || ""} /></label>
-        {!isEditingRecord && <label>初始密码<input name="password" type="password" minLength="8" required /></label>}<label>角色<select name="role" defaultValue={record?.role || "SALES"}><option value="SALES">销售顾问</option><option value="INVENTORY">库存管理</option><option value="EDITOR">内容编辑</option><option value="ADMIN">管理员</option></select></label>
+        {!isEditingRecord && <label>初始密码<input name="password" type="password" minLength="8" required /></label>}<label>角色<select name="role" defaultValue={record?.role === "ADMIN" ? "ADMIN" : "VIEWER"} disabled={isEditingRecord && record.id === currentUserId}><option value="ADMIN">普通管理员</option><option value="VIEWER">只可浏览</option></select></label>
         {isEditingRecord && record.id !== currentUserId && <label>账号状态<select name="active" defaultValue={String(record.active)}><option value="true">启用</option><option value="false">停用</option></select></label>}
         {isEditingRecord && record.id === currentUserId && <p className="field-note">当前登录账号不能停用或删除。</p>}</div>}
       {type === "inventory" && <div className="form-grid one"><label>产品<select name="productId">{context.products.map((p) => <option key={p.id} value={p.id}>{p.sku} · {p.displayName}</option>)}</select></label>
@@ -605,16 +606,17 @@ export default function App() {
 
   const title = pageMeta[current];
   const viewData = dataRoute === current ? data : null;
+  const canManage = user?.role === "ADMIN";
   const content = useMemo(() => {
     if (current === "dashboard") return <Dashboard data={viewData} />;
-    if (current === "products") return <Products data={viewData} openCreate={() => open("product")} openEdit={(product) => setModal({ type: "product-edit", product })} openDelete={(product) => setModal({ type: "product-delete", product })} canDelete={user.role === "ADMIN"} />;
-    if (current === "customers") return <Customers data={viewData} openCreate={() => open("customer")} openEdit={(record) => openEdit("customer", record)} openDelete={(record) => setModal({ type: "customer-delete", record })} canDelete={user.role === "ADMIN"} />;
-    if (current === "users") return <Users data={viewData} openCreate={() => open("user")} openEdit={(record) => openEdit("user", record)} openDelete={(record) => setModal({ type: "user-delete", record })} currentUserId={user.id} />;
-    if (current === "quotes") return <Quotes data={viewData} openCreate={() => open("quote")} openEdit={(record) => openEdit("quote", record)} openDelete={(record) => setModal({ type: "quote-delete", record })} convert={convert} canDelete={user.role === "ADMIN"} />;
-    if (current === "orders") return <Orders data={viewData} openEdit={(record) => openEdit("order", record)} openDelete={(record) => setModal({ type: "order-delete", record })} canDelete={user.role === "ADMIN"} />;
-    if (current === "inventory") return <Inventory data={viewData} openCreate={() => open("inventory")} changeStatus={changeStatus} />;
-    if (current === "pages") return <Pages data={viewData} openEdit={(page) => setModal({ type: "page", page })} />;
-  }, [current, viewData]);
+    if (current === "products") return <Products data={viewData} openCreate={() => open("product")} openEdit={(product) => setModal({ type: "product-edit", product })} openDelete={(product) => setModal({ type: "product-delete", product })} canManage={canManage} />;
+    if (current === "customers") return <Customers data={viewData} openCreate={() => open("customer")} openEdit={(record) => openEdit("customer", record)} openDelete={(record) => setModal({ type: "customer-delete", record })} canManage={canManage} />;
+    if (current === "users") return <Users data={viewData} openCreate={() => open("user")} openEdit={(record) => openEdit("user", record)} openDelete={(record) => setModal({ type: "user-delete", record })} currentUserId={user.id} canManage={canManage} />;
+    if (current === "quotes") return <Quotes data={viewData} openCreate={() => open("quote")} openEdit={(record) => openEdit("quote", record)} openDelete={(record) => setModal({ type: "quote-delete", record })} convert={convert} canManage={canManage} />;
+    if (current === "orders") return <Orders data={viewData} openEdit={(record) => openEdit("order", record)} openDelete={(record) => setModal({ type: "order-delete", record })} canManage={canManage} />;
+    if (current === "inventory") return <Inventory data={viewData} openCreate={() => open("inventory")} changeStatus={changeStatus} canManage={canManage} />;
+    if (current === "pages") return <Pages data={viewData} openEdit={(page) => setModal({ type: "page", page })} canManage={canManage} />;
+  }, [current, viewData, canManage, user?.id]);
 
   if (user === undefined) return <div className="boot"><RefreshCw className="spin" /></div>;
   if (!user) return <Login onLogin={setUser} />;
@@ -629,6 +631,7 @@ export default function App() {
       <header className="topbar"><button className="menu-button" onClick={() => setSidebar(true)}><Menu /></button><div className="search-box"><Search size={17} /><input placeholder="搜索产品、客户或订单…" /></div><span className="branch-label">TST · MAIN STORE</span><div className="avatar">{user.name.slice(0, 1)}</div></header>
       <div className="page">
         <header className="page-title"><div><p className="eyebrow">TIMING SERVICE OPERATIONS</p><h1>{title[0]}</h1><p>{title[1]}</p></div><div className="date-card"><span>今日</span><strong>{new Intl.DateTimeFormat("zh-CN", { month: "long", day: "numeric", weekday: "short" }).format(new Date())}</strong></div></header>
+        {!canManage && <div className="readonly-notice"><ShieldCheck size={16} /><span>当前账号为只可浏览，不能新增、编辑、删除或更改状态。</span></div>}
         {content}
       </div>
     </main>
