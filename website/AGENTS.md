@@ -14,5 +14,5 @@ Build app UI in `src/`. Keep `.openai/hosting.json`, `worker/index.js`, `scripts
 - Visual direction: editorial luxury retail, charcoal and champagne-gold, strong watch photography, precise square-edged UI.
 - The public website must include both dark and light themes, with dark as the default.
 - Primary conversion: private product inquiry and in-store viewing appointment.
-- All public website interface copy uses Simplified Chinese.
+- The public website supports selectable Simplified and Traditional Chinese, defaults to Simplified Chinese, and persists the visitor's preference locally.
 - Product cards link to dedicated hash-routed detail pages, with a separate complete catalogue view.

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { LanguageSelector, useLanguagePreference } from "./language.js";
 
 const fallbackProducts = [
   {
@@ -166,7 +167,7 @@ function InquiryDialog({ open, onClose, product }) {
   );
 }
 
-function SiteHeader({ theme, setTheme, menuOpen, setMenuOpen, openInquiry, content }) {
+function SiteHeader({ theme, setTheme, menuOpen, setMenuOpen, openInquiry, content, language, setLanguage }) {
   const announcement = content.ANNOUNCEMENT;
   return (
     <>
@@ -184,8 +185,16 @@ function SiteHeader({ theme, setTheme, menuOpen, setMenuOpen, openInquiry, conte
           <a href="/#services" onClick={() => setMenuOpen(false)}>专业服务</a>
           <a href="/#about" onClick={() => setMenuOpen(false)}>关于天时</a>
           <a href="/#visit" onClick={() => setMenuOpen(false)}>到店鉴赏</a>
+          <div className="mobile-nav-actions">
+            <LanguageSelector language={language} setLanguage={setLanguage} />
+            <button className="mobile-theme-toggle" type="button" onClick={() => setTheme((value) => value === "dark" ? "light" : "dark")}>
+              {theme === "dark" ? "切换至浅色模式" : "切换至深色模式"}
+            </button>
+            <button className="text-action" type="button" onClick={() => openInquiry()}>私人查询</button>
+          </div>
         </nav>
         <div className="header-actions">
+          <LanguageSelector language={language} setLanguage={setLanguage} compact />
           <button className="theme-toggle" type="button" aria-label={`切换至${theme === "dark" ? "浅色" : "深色"}模式`} onClick={() => setTheme((value) => value === "dark" ? "light" : "dark")}>
             <span>{theme === "dark" ? "DARK" : "LIGHT"}</span><i aria-hidden="true" />
           </button>
@@ -430,6 +439,7 @@ function SiteFooter({ content }) {
 }
 
 export function App() {
+  const [language, setLanguage] = useLanguagePreference();
   const [theme, setTheme] = useState(() => localStorage.getItem("timing-theme") || "dark");
   const [menuOpen, setMenuOpen] = useState(false);
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -534,7 +544,7 @@ export function App() {
   return (
     <div className="site-shell">
       <a className="skip-link" href="#main">跳到主要内容</a>
-      <SiteHeader theme={theme} setTheme={setTheme} menuOpen={menuOpen} setMenuOpen={setMenuOpen} openInquiry={openInquiry} content={pageContent} />
+      <SiteHeader theme={theme} setTheme={setTheme} menuOpen={menuOpen} setMenuOpen={setMenuOpen} openInquiry={openInquiry} content={pageContent} language={language} setLanguage={setLanguage} />
       {selectedDetailProduct ? (
         <ProductDetailPage product={selectedDetailProduct} products={products} openInquiry={openInquiry} />
       ) : productId ? (

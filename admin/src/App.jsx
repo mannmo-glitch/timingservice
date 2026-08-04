@@ -4,6 +4,7 @@ import {
   ImagePlus, Menu, PackageSearch, Plus, RefreshCw, Search, ShieldCheck, ShoppingBag,
   Sparkles, Pencil, Trash2, UserRound, UsersRound, Warehouse, X
 } from "lucide-react";
+import { LanguageSelector, useLanguagePreference } from "./language.js";
 
 const nav = [
   { key: "dashboard", label: "经营概览", icon: Gauge },
@@ -81,7 +82,7 @@ function useRoute() {
   return route;
 }
 
-function Login({ onLogin }) {
+function Login({ onLogin, language, setLanguage }) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -112,6 +113,7 @@ function Login({ onLogin }) {
         <p>统一管理产品、客户、报价、订单、库存与网站内容。</p>
       </section>
       <section className="login-panel">
+        <div className="login-language"><LanguageSelector language={language} setLanguage={setLanguage} /></div>
         <div className="login-card">
           <span className="icon-box"><ShieldCheck size={22} /></span>
           <p className="eyebrow">SECURE ADMIN</p>
@@ -698,6 +700,7 @@ function PageEditor({ page, onClose, onSaved }) {
 }
 
 export default function App() {
+  const [language, setLanguage] = useLanguagePreference();
   const route = useRoute();
   const current = nav.some((item) => item.key === route) ? route : "dashboard";
   const [user, setUser] = useState(undefined);
@@ -774,7 +777,7 @@ export default function App() {
   }, [current, viewData, canManage, user?.id]);
 
   if (user === undefined) return <div className="boot"><RefreshCw className="spin" /></div>;
-  if (!user) return <Login onLogin={setUser} />;
+  if (!user) return <Login onLogin={setUser} language={language} setLanguage={setLanguage} />;
 
   return <div className="app-shell">
     <aside className={sidebar ? "sidebar open" : "sidebar"}>
@@ -783,7 +786,7 @@ export default function App() {
       <div className="sidebar-foot"><p>当前用户</p><strong>{user.name}</strong><span>{statusText[user.role]}</span><button onClick={logout}><LogOut size={16} />退出登录</button></div>
     </aside>
     <main className="main">
-      <header className="topbar"><button className="menu-button" onClick={() => setSidebar(true)}><Menu /></button><div className="search-box"><Search size={17} /><input placeholder="搜索产品、客户或订单…" /></div><span className="branch-label">TST · MAIN STORE</span><div className="avatar">{user.name.slice(0, 1)}</div></header>
+      <header className="topbar"><button className="menu-button" onClick={() => setSidebar(true)}><Menu /></button><div className="search-box"><Search size={17} /><input placeholder="搜索产品、客户或订单…" /></div><span className="branch-label">TST · MAIN STORE</span><LanguageSelector language={language} setLanguage={setLanguage} compact /><div className="avatar">{user.name.slice(0, 1)}</div></header>
       <div className="page">
         <header className="page-title"><div><p className="eyebrow">TIMING SERVICE OPERATIONS</p><h1>{title[0]}</h1><p>{title[1]}</p></div><div className="date-card"><span>今日</span><strong>{new Intl.DateTimeFormat("zh-CN", { month: "long", day: "numeric", weekday: "short" }).format(new Date())}</strong></div></header>
         {!canManage && <div className="readonly-notice"><ShieldCheck size={16} /><span>当前账号为只可浏览，不能新增、编辑、删除或更改状态。</span></div>}
